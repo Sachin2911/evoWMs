@@ -11,7 +11,9 @@ scoreboard.py. It runs on the machine in front of the viewer, inside the TD-MPC2
 
 What the viewer can do:
 
-    choose the task        pressing a button from above, or sliding a window open
+    choose the task        pressing a button from above, with a wall in the way or
+                           without, sliding a window open, closing a door, or
+                           turning a faucet open or closed
     change the region      to another size or place, from those listed in regions.json.
                            The adapter's weights stay as they are; the cost predictor
                            it reads is the one fitted for that region
@@ -55,7 +57,8 @@ import numpy as np
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'adapterRecipe'))
 
-TASKS = ('mw-button-press-topdown', 'mw-window-open')
+TASKS = ('mw-button-press-topdown', 'mw-window-open', 'mw-button-press-topdown-wall', 'mw-door-close',
+         'mw-faucet-open', 'mw-faucet-close')
 # The camera TD-MPC2 itself draws a Meta-World task from.
 CAMERA = 'corner2'
 # How many decisions a push lasts.
