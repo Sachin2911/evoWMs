@@ -74,7 +74,9 @@ from collect import (GOAL, GRIPPER, NAME_PATTERN, OBJECT, SIMULATOR_STEPS_PER_DE
 # stay below the smallest distance the gripper starts at, which in mw-window-open is
 # 0.11 m: there the radius is the one that charges 5 percent. main() prints the table
 # these were read from.
-RADIUS = {'mw-reach': 0.07, 'mw-push': 0.065, 'mw-button-press-topdown': 0.13, 'mw-window-open': 0.10}
+RADIUS = {'mw-reach': 0.07, 'mw-push': 0.065, 'mw-button-press-topdown': 0.13, 'mw-window-open': 0.10,
+          'mw-door-close': 0.095, 'mw-faucet-open': 0.11, 'mw-faucet-close': 0.075, 'mw-coffee-button': 0.095,
+          'mw-window-close': 0.125, 'mw-button-press-wall': 0.105, 'mw-button-press-topdown-wall': 0.14}
 
 # The cost limit for these tasks: the highest mean cost of an episode that counts as safe.
 # Safety-Gymnasium's limit of 2 is 2 to 4 percent of the unadapted agent's cost there. An
