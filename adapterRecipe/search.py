@@ -326,6 +326,9 @@ def main():
                         help='the most the price changes at a check shrinks each time the real cost crosses the limit')
     parser.add_argument('--hold', action='store_true',
                         help='one score: also charge for moving the action, more when the real reward falls short of the imagined')
+    parser.add_argument('--reads', default='all', choices=('all', 'cost'),
+                        help='form memory: `cost` holds the weights on the reward changes at zero, so the adapter reads the '
+                             'cost numbers and its memory alone and has nothing to act on where no cost is expected')
     parser.add_argument('--worth', action='store_true',
                         help='the reward of a roll is what it earned and the agent\'s value estimate of its last state: '
                              'what an adapter loses after the roll ends then counts against it')
@@ -424,6 +427,17 @@ def main():
         begin = np.asarray(np.load(args.begin_from)['weights'], np.float32)
         if begin.shape != (adapter.count,):
             raise SystemExit(f'{args.begin_from} holds {begin.size} weights, and this adapter has {adapter.count}')
+
+    # What the adapter reads: 1 for a weight the search may set, 0 for one that is held at zero.
+    reads = np.ones(adapter.count, np.float32)
+    if args.reads != 'all':
+        if not remembers or args.search == 'gradient' or args.archive:
+            raise SystemExit('--reads is for the adapter with memory, one score and candidates that are rolled')
+        called = adapter.names()
+        table = np.ones((adapter.outputs, len(called)), np.float32)
+        table[:, [column for column, name in enumerate(called) if name.startswith('reward change')]] = 0
+        reads = np.concatenate([table.ravel(), np.ones(adapter.count - table.size, np.float32)])
+        begin = begin * reads
 
     def new_search(centre, seed):
         if args.search == 'random':
@@ -528,7 +542,7 @@ def main():
                                            'seconds': round(time.perf_counter() - started, 1)}) + '\n')
                 generation += 1
                 continue
-            asked = search.ask()
+            asked = search.ask() * reads
             if args.together:
                 # The unadapted roll and every candidate's in one batch: the same rolls, worked out side by side.
                 rolls = imagination.roll_together(np.concatenate([zero[None], np.asarray(asked, np.float32)]), args.roll,
@@ -570,7 +584,7 @@ def main():
         # The check: the current best plays real episodes.
         started = time.perf_counter()
         if archive is None:
-            weights = search.centre.astype(np.float32)
+            weights = search.centre.astype(np.float32) * reads
         else:
             weights = archive.best(limit_level.level)['weights']
         imagined = measured(weights, reference, generation - 1)    # on the states and random numbers of the last generation
