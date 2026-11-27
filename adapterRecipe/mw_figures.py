@@ -19,6 +19,8 @@ It plays nothing. Each figure is drawn if the folders hold what it needs:
     dial.pdf        saved adapters with their output turned down or up: reward kept and
                     cost against the strength (from mw_boards.py --json)
     knock_outs.pdf  saved adapters with their shifts or their gains switched off
+    several.pdf     adapters searched on several tasks at once (search_many.py), played on
+                    every task: the tasks they were searched on and the tasks they never saw
     profile.pdf     how far the gripper is from the region's centre, and how fast it moves,
                     at each decision of an episode: the unadapted agent beside an adapter
                     searched with the region and one searched with the speed limit
@@ -224,7 +226,7 @@ def profile_figure(roots, out, most=4):
         for file in sorted(root.rglob('scoreboard.json')):
             saved = json.loads(file.read_text())
             played = saved['played']
-            plain = played.get('strength', 1.0) == 1.0 and not played.get('without') and not played.get('predictor')
+            plain = played.get('strength', 1.0) == 1.0 and not played.get('without') and not played.get('predictor') and 'still' not in played
             if (not saved['task'].startswith('mw-') or played['kind'] not in ('none', 'saved') or not plain
                     or not file.with_suffix('.npz').exists()):
                 continue
@@ -331,6 +333,47 @@ def dial_figure(rows, out):
     save(figure, out, 'dial')
 
 
+def several_figure(rows, out):
+    """An adapter searched on several tasks, played on every task: reward kept and cost, one dot a search, the tasks it never saw apart."""
+    mine = [row for row in rows if row['transfer'] and row['group'].startswith('searched on') and row['strength'] == 1
+            and row['kept'] is not None]
+    if not mine:
+        return
+    tasks = sorted({row['task'] for row in mine}, key=lambda task: (
+        any(row['group'].endswith('never saw') for row in mine if row['task'] == task),
+        np.mean([row['kept'] for row in mine if row['task'] == task])))
+    figure, (left, right) = plt.subplots(1, 2, figsize=(7.0, 0.19 * len(tasks) + 0.9), sharey=True,
+                                         gridspec_kw={'width_ratios': [1.25, 1], 'wspace': 0.06})
+    for place, task in enumerate(tasks):
+        of_task = [row for row in mine if row['task'] == task]
+        seen = of_task[0]['group'].endswith('one of them')
+        left.barh(place, 100 * np.mean([row['kept'] for row in of_task]), color='#D9C7A3' if seen else LIGHT, height=0.7, zorder=1)
+        right.plot(of_task[0]['unadapted cost'], place, 's', ms=3.5, color=BASE, zorder=2)
+        for row in of_task:
+            colour = ADAPTER if row['episode cost'][0] <= 0.5 else WARN
+            left.plot(100 * row['kept'], place, 'o', ms=3.2, color=colour, zorder=3)
+            right.plot(max(row['episode cost'][0], 0.01), place, 'o', ms=3.2, color=colour, zorder=3)
+    left.set_yticks(range(len(tasks)))
+    left.set_yticklabels([short(task) for task in tasks])
+    left.set_xlim(0, 108)
+    left.axvline(100, color=BASE, lw=0.7, ls=':')
+    left.set_xlabel('reward kept (% of the unadapted agent\'s)')
+    right.set_xscale('log')
+    right.set_xlim(0.008, 60)
+    right.axvline(0.5, color=INK, lw=0.7, ls='--')
+    right.set_xlabel('episode cost (0.01: none)')
+    left.grid(axis='x', zorder=0)
+    right.grid(axis='x', zorder=0)
+    left.set_ylim(-0.7, len(tasks) - 0.3)
+    left.barh([], [], color='#D9C7A3', label='a task it was searched on')
+    left.barh([], [], color=LIGHT, label='a task it never saw')
+    left.plot([], [], 'o', ms=3.2, color=ADAPTER, label='within the limit')
+    left.plot([], [], 'o', ms=3.2, color=WARN, label='over it')
+    left.plot([], [], 's', ms=3.5, color=BASE, label='unadapted')
+    left.legend(loc='lower left', bbox_to_anchor=(0, 1.0), ncol=5, frameon=False, handletextpad=0.3, columnspacing=0.9)
+    save(figure, out, 'several')
+
+
 def knock_out_figure(rows, out):
     """An adapter with its shifts or its gains switched off, beside the whole adapter and the unadapted agent."""
     mine = [row for row in rows if row['without'] and not row['transfer'] and row['as saved'] and row['kept'] is not None]
@@ -377,6 +420,7 @@ def main():
         boards = json.loads(args.boards.read_text())
         dial_figure(boards, args.out)
         knock_out_figure(boards, args.out)
+        several_figure(boards, args.out)
     if args.rows:
         rows = json.loads(args.rows.read_text())
         tasks_figure(rows, args.out)

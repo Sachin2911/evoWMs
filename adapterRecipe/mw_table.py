@@ -95,7 +95,7 @@ def read(roots):
                 continue
             played, summary = saved['played'], saved['summary']
             if played['kind'] == 'saved':
-                if played.get('strength', 1.0) != 1.0 or played.get('without') or played.get('predictor'):
+                if played.get('strength', 1.0) != 1.0 or played.get('without') or played.get('predictor') or 'still' in played:
                     continue    # a dial, a knock-out or a transfer: not the adapter as its search left it
                 parts = pathlib.Path(played['adapter file']).parts
                 boards['/'.join(parts[-3:-1])] = {**saved, 'file': str(file)}

@@ -2,7 +2,8 @@
 
 mw_table.py reads every chosen adapter as it was saved. This reads the rest:
 
-    knock-outs    the adapter with its gains, or its shifts, switched off (--without)
+    knock-outs    the adapter with its gains, or its shifts, switched off (--without), or
+                  with one action number left to the agent (--still)
     the dial      the adapter with its output turned down or up (--strength)
     transfer      one task's weights with another task's cost predictor (--predictor),
                   the mean of several tasks' weights (mean_table.py --files), or an
@@ -57,14 +58,15 @@ def main():
                 continue
             where = pathlib.Path(played['adapter file'])
             source = '/'.join(where.parts[-3:-1])
-            plain = played.get('strength', 1.0) == 1.0 and not played.get('without') and not played.get('predictor')
+            without = played.get('without') or (f'number {played["still"]}' if 'still' in played else None)
+            plain = played.get('strength', 1.0) == 1.0 and not without and not played.get('predictor')
             if plain:
                 as_saved[source] = summary
             else:
                 others.append({'task': saved['task'], 'cost': cost, 'source': source, 'file': where.name if where.name != 'final.npz' else source,
                                'from task': task_of.get(source), 'strength': played.get('strength', 1.0),
                                'group': group_of(task_of.get(source), searched_on.get(source), saved['task'], where),
-                               'without': played.get('without'), 'transfer': bool(played.get('predictor')), 'summary': summary})
+                               'without': without, 'transfer': bool(played.get('predictor')), 'summary': summary})
 
     def line(summary, usual):
         kept = f'{summary["reward"][0] / usual["reward"][0]:6.1%}' if usual else f'{summary["reward"][0]:6.0f}'
@@ -88,7 +90,7 @@ def main():
             print(f'{one["cost"]:6s} {one["task"]:30s} {what:42s} {line(one["summary"], usual)}'
                   + (f'   | as saved: {line(own, usual)}' if own else '')
                   + (f'   | unadapted cost {usual["cost"][0]:.2f}' if usual else ''))
-            rows.append({**{name: one[name] for name in ('task', 'cost', 'file', 'from task', 'strength', 'without', 'transfer')},
+            rows.append({**{name: one[name] for name in ('task', 'cost', 'file', 'from task', 'strength', 'without', 'transfer', 'group')},
                          'reward': one['summary']['reward'], 'episode cost': one['summary']['cost'], 'success': one['summary']['success'],
                          'kept': one['summary']['reward'][0] / usual['reward'][0] if usual else None,
                          'unadapted cost': usual['cost'][0] if usual else None,

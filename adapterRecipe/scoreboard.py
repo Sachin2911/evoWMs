@@ -105,9 +105,12 @@ def main():
     parser.add_argument('--cost', help='Meta-World: what is charged, region or speed (default: region)')
     parser.add_argument('--without', choices=('gain', 'shift'),
                         help='saved: play the adapter with its gains, or its shifts, set to nothing, to see which it needs')
+    parser.add_argument('--still', type=int,
+                        help='saved, form memory: play the adapter with its gain and its shift of this action number set to '
+                             'nothing, so that number is always the agent\'s own (on Meta-World number 3 is the gripper\'s fingers)')
     args = parser.parse_args()
-    if (args.strength != 1.0 or args.without) and args.kind != 'saved':
-        parser.error('--strength and --without are for --kind saved')
+    if (args.strength != 1.0 or args.without or args.still is not None) and args.kind != 'saved':
+        parser.error('--strength, --without and --still are for --kind saved')
 
     out = pathlib.Path(os.environ.get('MS_RUN_DIR', '.'))
     # DreamerV3 on Safety-Gymnasium or TD-MPC2 on Meta-World, by the checkpoint's name.
@@ -136,7 +139,8 @@ def main():
             raise SystemExit('--tail is for an adapter with memory, and the saved one has none')
         # The sizes saved with the adapter were measured with the tail it was searched with.
         described.update({'adapter file': args.adapter, **adapter.describe(), 'strength': args.strength,
-                          **({'without': args.without} if args.without else {})})
+                          **({'without': args.without} if args.without else {}),
+                          **({'still': args.still} if args.still is not None else {})})
         if 'tail' in fixed:
             described['tail'] = 'saved with the adapter'
         if with_tail:
@@ -194,6 +198,11 @@ def main():
         strength = {None: args.strength, 'gain': (0.0, args.strength), 'shift': (args.strength, 0.0)}[args.without]
         compiled = adapter.compiled(frozen) if strength == 1.0 else adapter.compiled(frozen, strength=strength)
         weights = np.asarray(weights, np.float32)
+        if args.still is not None:
+            # The two lines of the table that give this action number its gain and its shift.
+            table = adapter.table(weights).copy()
+            table[[args.still, adapter.action_numbers + args.still]] = 0
+            weights = np.concatenate([table.ravel(), weights[table.size:]])
         if adapter.form == 'memory':
             memory = adapter.start()
 
