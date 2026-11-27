@@ -15,7 +15,11 @@ What is played is chosen with --kind:
     re-rank     the re-rank over pushed actions, with --reward-weight and --cost-weight
     saved       an adapter saved by adapter.save, given with --adapter. With --strength S
                 its gains and shifts are multiplied by S before they are applied to the
-                action; its weights and its memory are left as they are
+                action; its weights and its memory are left as they are. With --without
+                gain or --without shift one of the two is switched off. With --predictor
+                as well, the adapter's weights are played with that cost predictor and
+                the sizes measured with it, in place of those saved with it: the way to
+                play the weights one task's search left on another task, with no search
 
 All but `saved` take the cost predictor from --predictor and measure the sizes of the
 look-ahead numbers on that predictor's training episodes. A `saved` adapter brings its own.
@@ -77,7 +81,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--checkpoint', required=True)
     parser.add_argument('--kind', required=True, choices=('none', 'steering', 're-rank', 'saved'))
-    parser.add_argument('--predictor', help='a cost_predictor.npz, for every kind but `saved`')
+    parser.add_argument('--predictor', help='a cost_predictor.npz, for every kind but `saved`; with `saved` it takes the '
+                                            'place of the predictor and sizes saved with the adapter')
     parser.add_argument('--tail', help='a tail.npz of tail.py, whose cost to come the look-ahead adds to every cost it reads: '
                                        'for steering of form memory, and for a `saved` adapter with memory, where it takes the '
                                        'place of the tail saved with the adapter (default: none, or the saved one)')
@@ -143,6 +148,16 @@ def main():
                 print(f'the adapter was saved with {"no" if "tail" not in fixed else "another"} tail, so its sizes were not '
                       f'measured with the tail of {args.tail}', flush=True)
             fixed = {**fixed, **with_tail}
+        if args.predictor:
+            # The weights stay; the predictor and the sizes measured with it are this task's.
+            if adapter.form != 'memory':
+                raise SystemExit('--predictor with --kind saved is for an adapter with memory')
+            predictor, trained, _ = read(args.predictor, args.checkpoint)
+            for_gpu = {name: predictor[name] for name in predictor if name != 'ahead'}
+            fixed = {**fixed, 'predictor': for_gpu,
+                     'sizes': measured_by_stretch(frozen, for_gpu, files_of(trained, 'training'), adapter.lengths, adapter.stop,
+                                                  adapter.roll, fixed.get('tail'))}
+            described['predictor'] = args.predictor
     elif args.kind == 'steering' and args.form == 'memory':
         predictor, trained, _ = read(args.predictor, args.checkpoint)
         for_gpu = {name: predictor[name] for name in predictor if name != 'ahead'}

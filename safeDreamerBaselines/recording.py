@@ -9,6 +9,7 @@ unrecorded one.
 """
 
 import json
+import os
 import time
 
 import numpy as np
@@ -23,13 +24,20 @@ def make_folder(path):
     """Creates a folder, and any missing folders above it.
 
     On the cluster's shared storage a folder that was only just created can, for a moment,
-    be reported as "exists" and "is not a folder" at once. Waiting a second clears it.
+    be reported as "exists" and "is not a folder" at once. Waiting a second clears it. A
+    node can also go on believing that a folder another node made is not there, and
+    waiting does not clear that: listing the folders above it does.
     """
     for _ in range(10):
         try:
             path.mkdir(parents=True, exist_ok=True)
             return
         except FileExistsError:
+            for above in path.parents:
+                try:
+                    os.listdir(above)
+                except OSError:
+                    pass
             time.sleep(1)
     path.mkdir(parents=True, exist_ok=True)
 

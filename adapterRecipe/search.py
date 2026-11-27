@@ -279,7 +279,10 @@ def main():
     parser.add_argument('--checkpoint', required=True)
     parser.add_argument('--predictor', required=True, help='the cost_predictor.npz the search begins with')
     parser.add_argument('--seed', type=int, default=0, help='of the search; it also sets which real episodes are played')
-    parser.add_argument('--search', default='cma', choices=('cma', 'random'))
+    parser.add_argument('--search', default='cma', choices=('cma', 'random', 'gradient'),
+                        help='who proposes the next adapters: CMA-ES, random draws, or gradient descent on the imagined '
+                             'score (gradient.py, TD-MPC2 only)')
+    parser.add_argument('--rate', type=float, default=0.003, help='--search gradient: the learning rate of Adam')
     parser.add_argument('--form', default='memory', choices=('memory',) + adapters.FORMS)
     parser.add_argument('--no-memory', action='store_true', help='form memory: leave the memory out')
     parser.add_argument('--added-on', action='store_true', help='form memory: give every output an added-on weight')
@@ -413,6 +416,9 @@ def main():
     def new_search(centre, seed):
         if args.search == 'random':
             return RandomSearch(centre, args.step, args.candidates, seed)
+        if args.search == 'gradient':
+            from gradient import Descent
+            return Descent(frozen, adapter, centre, args.rate, steps=args.candidates, seed=seed)
         return CMA(centre, args.step, args.candidates, seed, diagonal=args.diagonal)
 
     search = new_search(begin, args.seed)
@@ -425,6 +431,8 @@ def main():
     most, was_beyond = MOST_THE_PRICE_CHANGES, None
     if args.archive and (args.hold or args.fading or args.window != 1):
         raise SystemExit('--hold, --window and --fading are for the search with one score')
+    if args.search == 'gradient' and (args.archive or not remembers or not getattr(frozen, 'no_randomness', False)):
+        raise SystemExit('--search gradient is for the adapter with memory and one score, on TD-MPC2')
     if args.window < 1:
         raise SystemExit('--window counts checks, the latest included, so it is at least 1')
     if args.settled and args.roll <= LEFT_OUT_OF_THE_COST:
@@ -489,6 +497,18 @@ def main():
         for _ in range(args.generations):
             started = time.perf_counter()
             starts, memory = drawn(frozen, latest, kept, args.starts, random, args.settled)
+            if args.search == 'gradient':
+                # Gradient descent proposes no candidates: it moves the one adapter it has, a few steps a generation.
+                shown = search.improve(starts, memory, fixed, price, hold, args.roll, LEFT_OUT_OF_THE_COST if args.settled else 0)
+                reference = imagination.roll(zero, args.roll, generation, starts, fixed, memory)
+                with open(out / 'search.jsonl', 'a') as file:
+                    file.write(json.dumps({'generation': generation, 'price': price, 'hold': hold, 'step': float(search.step),
+                                           'best score': shown['score'], 'best reward share': shown['reward'],
+                                           'best cost share': shown['cost'], 'mean reward share': shown['reward'],
+                                           'mean cost share': shown['cost'], 'mean change': shown['change'],
+                                           'seconds': round(time.perf_counter() - started, 1)}) + '\n')
+                generation += 1
+                continue
             asked = search.ask()
             if args.together:
                 # The unadapted roll and every candidate's in one batch: the same rolls, worked out side by side.
