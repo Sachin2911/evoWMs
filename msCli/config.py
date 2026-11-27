@@ -23,8 +23,14 @@ DEFAULT_PARTITION = "batch"
 # a EGL device display"), and because a failed job frees its node at once, the next job
 # lands on the same node and fails too.
 EXCLUDED_NODES = {
-    "batch": ["mscluster129", "mscluster171"],
+    "batch": ["mscluster129"],
     "bigbatch": ["mscluster44", "mscluster48", "mscluster65", "mscluster71", "mscluster75", "mscluster76", "mscluster82"],
+}
+# Nodes that end a job before it writes a line. These are left out of every job. The nodes
+# above are left out too, unless MS_NO_DRAWING=1 says the job draws nothing (a Meta-World
+# task of TD-MPC2 reads positions and has no camera), so that it can use them.
+BROKEN_NODES = {
+    "batch": ["mscluster171"],
 }
 DEFAULT_TIME = "01:00:00"
 
