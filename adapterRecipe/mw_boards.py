@@ -5,7 +5,8 @@ mw_table.py reads every chosen adapter as it was saved. This reads the rest:
     knock-outs    the adapter with its gains, or its shifts, switched off (--without)
     the dial      the adapter with its output turned down or up (--strength)
     transfer      one task's weights with another task's cost predictor (--predictor),
-                  or the mean of several tasks' weights (mean_table.py --files)
+                  the mean of several tasks' weights (mean_table.py --files), or an
+                  adapter searched on several tasks at once (search_many.py)
 
 Each is set beside the unadapted agent on the same seeds and, where there is one, beside
 the adapter as its search left it. It plays nothing.
@@ -20,16 +21,28 @@ import pathlib
 import numpy as np
 
 
+def group_of(from_task, searched_on, task, where):
+    """What a transferred adapter is counted with: a mean of adapters by its file, one task's adapter, or one searched on several tasks."""
+    if searched_on:
+        return (f'searched on {len(searched_on)} tasks, played on ' + ('one of them' if task in searched_on else 'a task it never saw'))
+    if from_task:
+        return 'one task\'s adapter'
+    # mean_table.py --files; a mean made without the task it is played on is named without-TASK.npz.
+    return 'a mean of adapters that leaves the task\'s own out' if where.name.startswith('without-') else f'the mean {where.stem}'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('roots', nargs='+', type=pathlib.Path)
     parser.add_argument('--json', type=pathlib.Path)
     args = parser.parse_args()
 
-    task_of, unadapted, as_saved, others = {}, {}, {}, []
+    task_of, searched_on, unadapted, as_saved, others = {}, {}, {}, {}, []
     for root in args.roots:
         for file in sorted(root.rglob('final.json')):
-            task_of['/'.join(file.parent.parts[-2:])] = json.loads(file.read_text())['task']
+            final = json.loads(file.read_text())
+            task_of['/'.join(file.parent.parts[-2:])] = final['task']
+            searched_on['/'.join(file.parent.parts[-2:])] = final.get('tasks')
     for root in args.roots:
         for file in sorted(root.rglob('scoreboard.json')):
             saved = json.loads(file.read_text())
@@ -50,6 +63,7 @@ def main():
             else:
                 others.append({'task': saved['task'], 'cost': cost, 'source': source, 'file': where.name if where.name != 'final.npz' else source,
                                'from task': task_of.get(source), 'strength': played.get('strength', 1.0),
+                               'group': group_of(task_of.get(source), searched_on.get(source), saved['task'], where),
                                'without': played.get('without'), 'transfer': bool(played.get('predictor')), 'summary': summary})
 
     def line(summary, usual):
@@ -81,9 +95,8 @@ def main():
                          'as saved': {'kept': own['reward'][0] / usual['reward'][0] if usual else None, 'cost': own['cost'][0]} if own else None})
         if title == 'transfer':
             for strength in sorted({one['strength'] for one in mine}):
-                for group in sorted({str(one['file']) if not one['from task'] else 'one task\'s adapter' for one in mine}):
-                    of_group = [one for one in mine if one['strength'] == strength
-                                and (str(one['file']) if not one['from task'] else 'one task\'s adapter') == group
+                for group in sorted({one['group'] for one in mine}):
+                    of_group = [one for one in mine if one['strength'] == strength and one['group'] == group
                                 and (one['task'], one['cost']) in unadapted]
                     if not of_group:
                         continue
