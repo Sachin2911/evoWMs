@@ -271,6 +271,7 @@ def main():
         'checkpoint': pathlib.Path(args.checkpoint).name,
         'task': player.task,
         'played': described,
+        'cost': getattr(player, 'cost', None),    # Meta-World: what was charged, region or speed
         'rendering': os.environ.get('MUJOCO_GL'),
         'first seed': args.first_seed,
         'cost limit': args.limit,

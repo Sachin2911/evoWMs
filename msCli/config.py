@@ -26,9 +26,9 @@ EXCLUDED_NODES = {
     "batch": ["mscluster129"],
     "bigbatch": ["mscluster44", "mscluster48", "mscluster65", "mscluster71", "mscluster75", "mscluster76", "mscluster82"],
 }
-# Nodes that end a job before it writes a line. These are left out of every job. The nodes
-# above are left out too, unless MS_NO_DRAWING=1 says the job draws nothing (a Meta-World
-# task of TD-MPC2 reads positions and has no camera), so that it can use them.
+# Nodes that end a job before it writes a line (mscluster171, 27 Nov 2026: exit 0:53 after
+# 90 seconds, twice, with no log). The nodes above are no use to a job that draws nothing
+# either: on mscluster44 PyTorch could not start CUDA ("CUDA unknown error").
 BROKEN_NODES = {
     "batch": ["mscluster171"],
 }
