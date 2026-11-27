@@ -15,6 +15,8 @@ For each cost it prints
     the recipe on every task    the unadapted agent beside the chosen adapters: the share
                                 of its reward they keep, their cost, how many of the
                                 searches are within the limit, and their success
+    how soon                    the real episodes a search had played when its current best
+                                was first within the limit with 90% of the reward
     the arms side by side       on the tasks where more than one arm was run, and as means
                                 over those tasks
 
@@ -150,6 +152,27 @@ def by_chance(one, other, draws=20000, seed=0):
     return seen, (as_far + 1) / (draws + 1)
 
 
+def how_soon(searches, share=0.9):
+    """For each search of the recipe: the real episodes played when its current best was first within the limit with `share` of the reward.
+
+    The current best is judged on the episodes of its own check alone. The episodes
+    behind the first predictor are counted in. Returns {task: [episodes or None, ...]}.
+    """
+    soon = {}
+    for one in searches:
+        log = pathlib.Path(one['where']) / 'checks.jsonl'
+        if one['arm'] != RECIPE or not log.exists():
+            continue
+        final = json.loads((pathlib.Path(one['where']) / 'final.json').read_text())
+        behind, a_check = final['real episodes']['behind the first predictor'], final['settings']['episodes']
+        lines = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+        if not lines or lines[0].get('real reward share') is None:
+            continue
+        first = next((line['check'] for line in lines if line['cost'] <= one['limit'] and line['real reward share'] >= share), None)
+        soon.setdefault((one['cost'], one['task']), []).append(None if first is None else behind + a_check * (first + 1))
+    return soon
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('roots', nargs='+', type=pathlib.Path)
@@ -211,6 +234,17 @@ def main():
             print(f'{len(cost_all)} tasks: reward kept {np.mean(kept_all):.1%} (median {np.median(kept_all):.1%}), cost {np.mean(cost_all):.2f}, '
                   f'{within_all} of {searches_all} searches within the limit, success {np.mean(success_all):.0%}; '
                   f'{good} tasks keep 90% or more of the reward at a mean cost within the limit')
+
+        soon = {task: episodes for (kind, task), episodes in how_soon(of_cost).items() if kind == cost}
+        reached = [count for episodes in soon.values() for count in episodes if count is not None]
+        if reached:
+            print(f'\n--- cost: {cost}. how soon: real episodes played when the current best was first within the limit with 90% of the reward ---')
+            for task in tasks:
+                if task in soon:
+                    print(f'{task:30s} ' + ' '.join(f'{count:5d}' if count is not None else '    -' for count in soon[task]))
+            print(f'{len(reached)} of {sum(len(episodes) for episodes in soon.values())} searches got there, after a median of '
+                  f'{np.median(reached):.0f} real episodes ({np.median(reached) * 200:,.0f} simulator steps), the episodes behind the predictor included')
+            rows.append({'kind': cost, 'how soon': soon})
 
         compared = [task for task in tasks if len({arm for (t, arm) in table if t == task}) > 1]
         if compared:
