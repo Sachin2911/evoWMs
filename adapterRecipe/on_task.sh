@@ -68,6 +68,20 @@ done
 if [ "$IMAGE" = none ]; then
     exec env XLA_PYTHON_CLIENT_PREALLOCATE=false python3 "$script" "${arguments[@]}"
 fi
+# Several Meta-World tasks on one node share its GPU. Left alone they take turns: each
+# waits while another's small computation holds the whole GPU, and four scoreboards on a
+# node play an episode in 4.3 s where one alone takes 2.6 s. NVIDIA's multi-process
+# service lets them use the GPU at once (3.0 s each for four), and the episodes are the
+# same to the last digit. One daemon serves a node; the first task to get here starts it,
+# and it ends with the job. ADAPTER_MPS=0 leaves it out.
+if [ "${task#mw-}" != "$task" ] && [ "${ADAPTER_MPS:-1}" = 1 ] && [ -n "${SLURM_JOB_ID:-}" ] \
+        && command -v nvidia-cuda-mps-control > /dev/null; then
+    export CUDA_MPS_PIPE_DIRECTORY=/tmp/mps-$USER-$SLURM_JOB_ID/pipe
+    export CUDA_MPS_LOG_DIRECTORY=/tmp/mps-$USER-$SLURM_JOB_ID/log
+    mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
+    nvidia-cuda-mps-control -d > /dev/null 2>&1 || true    # refused when the node's daemon is already running
+    sleep 3
+fi
 if [ "${IMAGE#udocker:}" != "$IMAGE" ]; then
     # The container sees the same /workspace, starts in this folder, and is told what the
     # image on the cluster sets (tdmpc2Probe/tdmpc2.def) and where this run's folder is.
