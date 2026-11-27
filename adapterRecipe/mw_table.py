@@ -71,6 +71,8 @@ def arm_of(settings):
             different.append(f'begun from {settings["begin"]}')
     if settings.get('reads', 'all') != 'all':
         different.append(f'reads {settings["reads"]} alone')
+    if settings.get('leaves') is not None:
+        different.append(f'action number {settings["leaves"]} left to the agent')
     if settings.get('worth'):
         different.append('value at the end of a roll')
     if settings.get('roll', 20) != 20:

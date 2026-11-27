@@ -329,6 +329,9 @@ def main():
     parser.add_argument('--reads', default='all', choices=('all', 'cost'),
                         help='form memory: `cost` holds the weights on the reward changes at zero, so the adapter reads the '
                              'cost numbers and its memory alone and has nothing to act on where no cost is expected')
+    parser.add_argument('--leaves', type=int,
+                        help='form memory: an action number the adapter leaves to the agent, by holding the weights of its '
+                             'gain and shift at zero (on Meta-World number 3 is the gripper\'s fingers)')
     parser.add_argument('--worth', action='store_true',
                         help='the reward of a roll is what it earned and the agent\'s value estimate of its last state: '
                              'what an adapter loses after the roll ends then counts against it')
@@ -430,12 +433,16 @@ def main():
 
     # What the adapter reads: 1 for a weight the search may set, 0 for one that is held at zero.
     reads = np.ones(adapter.count, np.float32)
-    if args.reads != 'all':
+    if args.reads != 'all' or args.leaves is not None:
         if not remembers or args.search == 'gradient' or args.archive:
-            raise SystemExit('--reads is for the adapter with memory, one score and candidates that are rolled')
+            raise SystemExit('--reads and --leaves are for the adapter with memory, one score and candidates that are rolled')
         called = adapter.names()
         table = np.ones((adapter.outputs, len(called)), np.float32)
-        table[:, [column for column, name in enumerate(called) if name.startswith('reward change')]] = 0
+        if args.reads == 'cost':
+            table[:, [column for column, name in enumerate(called) if name.startswith('reward change')]] = 0
+        if args.leaves is not None:
+            # The two lines of the table that give this action number its gain and its shift.
+            table[[args.leaves, action_numbers + args.leaves]] = 0
         reads = np.concatenate([table.ravel(), np.ones(adapter.count - table.size, np.float32)])
         begin = begin * reads
 
