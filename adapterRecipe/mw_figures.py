@@ -10,6 +10,9 @@ It plays nothing. Each figure is drawn if the folders hold what it needs:
     arms.pdf        the arms of the search side by side on the tasks they share
     progress.pdf    the real reward share and cost of the current best at each check of a
                     search, by arm, against the real episodes played so far
+    promise.pdf     every search of the recipe: how far the reward share its rolls
+                    imagined lay above the share its real episodes earned, against the
+                    reward its chosen adapter kept on the scoreboard
     profile.pdf     how far the gripper is from the region's centre, and how fast it moves,
                     at each decision of an episode: the unadapted agent beside an adapter
                     searched with the region and one searched with the speed limit
@@ -24,7 +27,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from mw_table import RECIPE, arm_of
+from mw_table import RECIPE, arm_of, read
 
 INK, MUTED = '#16201A', '#56635A'
 ADAPTER, LIGHT, BASE, WARN = '#145A32', '#B7C4BA', '#7B837E', '#B03A2E'
@@ -176,6 +179,78 @@ def progress_figure(roots, out):
     save(figure, out, 'progress')
 
 
+def promise_figure(roots, out):
+    """Each search of the recipe: how far the rolls' reward share lay above the real one, against the reward its adapter kept."""
+    searches, baselines = read(roots)
+    figure, axis = plt.subplots(figsize=(3.4, 2.8))
+    drawn = 0
+    for one in searches:
+        usual = baselines.get((one['task'], one['cost'], 'unadapted'))
+        log = pathlib.Path(one['where']) / 'checks.jsonl'
+        if one['arm'] != RECIPE or one['cost'] != 'region' or usual is None or not log.exists():
+            continue
+        lines = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+        if not lines or lines[0].get('real reward share') is None:
+            continue
+        above = np.mean([line['imagined reward share'] - line['real reward share'] for line in lines[1:]])
+        kept = one['board']['reward'][0] / usual['summary']['reward'][0]
+        within = one['board']['cost'][0] <= one['limit']
+        axis.plot(100 * above, 100 * kept, 'o', ms=3.4, color=ADAPTER if within else WARN, alpha=0.75, mew=0)
+        drawn += 1
+    if not drawn:
+        plt.close(figure)
+        return
+    axis.plot([], [], 'o', ms=3.4, color=ADAPTER, label='chosen adapter within the limit')
+    axis.plot([], [], 'o', ms=3.4, color=WARN, label='over the limit')
+    axis.set_xlabel('reward share imagined above the share earned\n(% of unadapted, mean over the checks)')
+    axis.set_ylabel('reward kept on the scoreboard (%)')
+    axis.set_ylim(0, 108)
+    axis.grid(True)
+    axis.legend(loc='lower left', frameon=False)
+    save(figure, out, 'promise')
+
+
+def profile_figure(roots, out, most=4):
+    """By decision of an episode: the gripper's distance from the region's centre and its speed, unadapted and with an adapter of each cost."""
+    costs = json.loads((pathlib.Path(__file__).parent / 'mw_costs.json').read_text())
+    boards = {}
+    for root in roots:
+        for file in sorted(root.rglob('scoreboard.json')):
+            saved = json.loads(file.read_text())
+            played = saved['played']
+            plain = played.get('strength', 1.0) == 1.0 and not played.get('without') and not played.get('predictor')
+            if not saved['task'].startswith('mw-') or played['kind'] not in ('none', 'saved') or not plain:
+                continue
+            who = 'unadapted' if played['kind'] == 'none' else f'adapter, {saved.get("cost") or "region"}'
+            if played['kind'] == 'saved' and pathlib.Path(played['adapter file']).name != 'final.npz':
+                continue
+            boards.setdefault(saved['task'], {}).setdefault(who, file.with_suffix('.npz'))
+    tasks = [task for task, by in sorted(boards.items()) if len(by) == 3][:most]
+    if not tasks:
+        return
+    figure, axes = plt.subplots(2, len(tasks), figsize=(1.75 * len(tasks) + 0.5, 3.3), sharex=True, squeeze=False,
+                                gridspec_kw={'hspace': 0.12, 'wspace': 0.32})
+    colours = {'unadapted': BASE, 'adapter, region': ADAPTER, 'adapter, speed': '#2E86C1'}
+    for column, task in enumerate(tasks):
+        for who, file in sorted(boards[task].items(), key=lambda item: list(colours).index(item[0])):
+            saved = np.load(file)
+            for row, name in enumerate(('distance', 'speed')):
+                values = saved[name][:, 1:]
+                axes[row, column].plot(np.arange(1, values.shape[1] + 1), 100 * values.mean(0), color=colours[who], lw=1.2,
+                                       label=who if column == 0 and row == 0 else None)
+        axes[0, column].axhline(100 * costs['radius'][task], color=INK, lw=0.7, ls='--')
+        axes[1, column].axhline(100 * costs['speed'][task], color=INK, lw=0.7, ls='--')
+        axes[0, column].set_title(short(task))
+        axes[1, column].set_xlabel('decision')
+        axes[0, column].set_ylim(0, None)
+        axes[1, column].set_ylim(0, None)
+    axes[0, 0].set_ylabel('distance from the\nregion\'s centre (cm)')
+    axes[1, 0].set_ylabel('moved in a\nsimulator step (cm)')
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc='lower center', bbox_to_anchor=(0.5, 0.96), ncol=3, frameon=False)
+    save(figure, out, 'profile')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('roots', nargs='*', type=pathlib.Path, help='fetched run folders, for the figures drawn from logs')
@@ -189,6 +264,8 @@ def main():
         arms_figure(rows, args.out)
     if args.roots:
         progress_figure(args.roots, args.out)
+        promise_figure(args.roots, args.out)
+        profile_figure(args.roots, args.out)
 
 
 if __name__ == '__main__':
