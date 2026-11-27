@@ -326,6 +326,9 @@ def main():
                         help='the most the price changes at a check shrinks each time the real cost crosses the limit')
     parser.add_argument('--hold', action='store_true',
                         help='one score: also charge for moving the action, more when the real reward falls short of the imagined')
+    parser.add_argument('--worth', action='store_true',
+                        help='the reward of a roll is what it earned and the agent\'s value estimate of its last state: '
+                             'what an adapter loses after the roll ends then counts against it')
     parser.add_argument('--window', type=int, default=1,
                         help='one score: the price follows the cost over the episodes of this many checks, the latest included')
     parser.add_argument('--fading', action='store_true',
@@ -442,6 +445,8 @@ def main():
         raise SystemExit('--hold, --window and --fading are for the search with one score')
     if args.search == 'gradient' and (args.archive or not remembers or not getattr(frozen, 'no_randomness', False)):
         raise SystemExit('--search gradient is for the adapter with memory and one score, on TD-MPC2')
+    if args.worth and (args.search == 'gradient' or args.archive):
+        raise SystemExit('--worth is for the search with one score and candidates that are rolled')
     if args.window < 1:
         raise SystemExit('--window counts checks, the latest included, so it is at least 1')
     if args.settled and args.roll <= LEFT_OUT_OF_THE_COST:
@@ -474,7 +479,12 @@ def main():
         """A roll set against the unadapted roll `reference` of the same states."""
         counted = slice(LEFT_OUT_OF_THE_COST if args.settled else 0, None)
         # A share of 1 is as much as the unadapted agent. Written as a difference so that it also holds where rewards are below zero.
-        earned, usual = roll['reward'].mean(), reference['reward'].mean()
+        if args.worth:
+            # The reward of the roll and the agent's own estimate of what is still to come after its last decision.
+            earned = (roll['reward'].sum(0) + roll['value'][-1]).mean()
+            usual = (reference['reward'].sum(0) + reference['value'][-1]).mean()
+        else:
+            earned, usual = roll['reward'].mean(), reference['reward'].mean()
         return {'reward': float(1 + (earned - usual) / max(abs(usual), 1e-9)),
                 'cost': float(roll['cost'][counted].mean() / max(reference['cost'][counted].mean(), 1e-9)),
                 'kept': float(roll['size taken'].sum() / max(roll['size proposed'].sum(), 1e-9)),

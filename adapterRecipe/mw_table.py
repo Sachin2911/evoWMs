@@ -65,6 +65,10 @@ def arm_of(settings):
             different.append('full table')
         if settings.get('begin', 'zero') != 'zero':
             different.append(f'begun from {settings["begin"]}')
+    if settings.get('worth'):
+        different.append('value at the end of a roll')
+    if settings.get('roll', 20) != 20:
+        different.append(f'rolls of {settings["roll"]}')
     if settings.get('begin_from'):
         different.append(f'begun from {pathlib.Path(settings["begin_from"]).stem}')
     if settings.get('checks', 15) != 15 and search != 'real':
