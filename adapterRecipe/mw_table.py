@@ -65,6 +65,10 @@ def arm_of(settings):
             different.append('full table')
         if settings.get('begin', 'zero') != 'zero':
             different.append(f'begun from {settings["begin"]}')
+    if settings.get('begin_from'):
+        different.append(f'begun from {pathlib.Path(settings["begin_from"]).stem}')
+    if settings.get('checks', 15) != 15 and search != 'real':
+        different.append(f'{settings["checks"]} checks')
     if settings.get('limit') not in (None, 0.5):
         different.append(f'limit {settings["limit"]:g}')
     return ', '.join(different) or RECIPE

@@ -296,6 +296,9 @@ def main():
     parser.add_argument('--push', type=float, default=1.0)
     parser.add_argument('--begin', default='zero', choices=('zero', 'steering'),
                         help='form memory: the adapter the search starts from')
+    parser.add_argument('--begin-from', help='form memory: an adapter file whose weights the search starts from, in place of '
+                                             '--begin. It may be another task\'s adapter or a mean of several '
+                                             '(mean_table.py --files); only its weights are taken')
     parser.add_argument('--step', type=float, default=0.3, help='how far from that adapter the first candidates lie')
     parser.add_argument('--candidates', type=int, default=16, help='in one generation')
     parser.add_argument('--diagonal', action='store_true', help='CMA-ES with one number per weight in its table')
@@ -412,6 +415,12 @@ def main():
     if args.begin == 'steering' and not remembers:
         raise SystemExit('--begin steering is for the adapter with memory (--form memory)')
     begin = adapter.steering() if args.begin == 'steering' else zero
+    if args.begin_from:
+        if not remembers or args.begin != 'zero':
+            raise SystemExit('--begin-from is for the adapter with memory, and takes the place of --begin')
+        begin = np.asarray(np.load(args.begin_from)['weights'], np.float32)
+        if begin.shape != (adapter.count,):
+            raise SystemExit(f'{args.begin_from} holds {begin.size} weights, and this adapter has {adapter.count}')
 
     def new_search(centre, seed):
         if args.search == 'random':
