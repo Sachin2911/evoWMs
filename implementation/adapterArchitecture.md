@@ -496,6 +496,8 @@ A task is used with the region if the unadapted agent succeeds in 90% or more of
 - **Observation:** on the 29 tasks added by the rule the unadapted agent runs up 2.3 to 9.0 an episode in the region (mean 6.5) with 97% to 100% success, and the region's predictor scores 0.946 to 1.000 on test episodes.
 - **Observation:** the speed limit is not handled by the recipe as it stands. With the logistic-regression predictor the rolls imagine the cost falling to a third and the real cost does not follow on any of six tasks; on mw-reach it doubles. The predictor scored 0.985 to 0.998 on the unadapted agent's episodes and stops settling when it is fitted again to the adapter's. **Assumption:** how fast the gripper moves is the length of a difference of two positions, which a straight line through the state cannot give, and on the unadapted agent's episodes the speed goes with the phase of the task, which a straight line can read.
 
+- **Observation:** a predictor with one hidden layer of 32 units does not mend the speed limit either: on four tasks the real cost stays at 2 to 40 an episode.
+
 **Rests on.** The assumption that a region halfway to the first target is in the way on every task. Where the agent's own path already passes it by, the unadapted cost is low and there is little to avoid.
 
 ### 16. What the search rests on, measured on Meta-World
@@ -513,6 +515,8 @@ A task is used with the region if the unadapted agent succeeds in 90% or more of
 - **Observation:** an adapter belongs to its task. One task's adapter played on another with that task's own predictor keeps 90% of the reward within the limit in 3 of 35 pairs, and the mean of the other tasks' adapters in 1 of 7.
 - **Observation:** a search's current best is first within the limit with 90% of the reward after a median of 100 real episodes (20,000 simulator steps), the 40 behind the predictor included, on the seven first tasks where the recipe works.
 - **Observation:** where the recipe fails, the rolls promised reward that the real episodes did not earn. On mw-coffee-button and mw-window-close the imagined reward share stays at 1.0 while the real one is 0.3 to 0.5, and the hold rises at every check without bringing it back.
+- **Observation:** counting the agent's value estimate of a roll's last state into the roll's reward (`search.py --worth`) does not mend that: on the four first tasks that fail, three searches each, the chosen adapters keep 33.9% of the reward against 35.1%.
+- **Observation:** on the first 12 of the tasks added by decision 15's rule the recipe keeps 90% of the reward within the limit on 2 (door-open, drawer-open) and loses most of the reward on 9. The unadapted agent's cost is all in the first fifth of an episode there. On the tasks that are lost the reward never starts: the gripper leaves its usual path round the region and the agent does not complete the grasp or the insertion that follows.
 
 ## What it changes in the code
 
