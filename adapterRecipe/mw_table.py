@@ -61,7 +61,7 @@ def arm_of(settings):
             different.append('no hold')
         if settings.get('step', 0.05) != 0.05 and search != 'gradient':
             different.append(f'first step {settings["step"]:g}')
-        if not settings.get('diagonal'):
+        if not settings.get('diagonal') and search == 'cma':
             different.append('full table')
         if settings.get('begin', 'zero') != 'zero':
             different.append(f'begun from {settings["begin"]}')
