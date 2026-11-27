@@ -198,6 +198,8 @@ def main():
     parser.add_argument('--finalists', type=int, default=3)
     parser.add_argument('--more', type=int, default=10, help='further real episodes of each finalist, in each task')
     parser.add_argument('--limit', type=float, help='the cost limit of every task (default: each task\'s own)')
+    parser.add_argument('--reads', default='all', choices=('all', 'cost'),
+                        help='`cost` holds the weights on the reward changes at zero, as in search.py')
     args = parser.parse_args()
 
     from episodes import make_folder
@@ -216,12 +218,18 @@ def main():
     print(f'{len(tasks)} tasks, search seed {args.seed}: {adapter.describe()}, {args.candidates} candidates a generation, '
           f'{args.starts} starting states and rolls of {args.roll} decisions in each task', flush=True)
 
+    reads = np.ones(adapter.count, np.float32)
+    if args.reads == 'cost':
+        called = adapter.names()
+        table = np.ones((adapter.outputs, len(called)), np.float32)
+        table[:, [column for column, name in enumerate(called) if name.startswith('reward change')]] = 0
+        reads = np.concatenate([table.ravel(), np.ones(adapter.count - table.size, np.float32)])
     search = CMA(np.zeros(adapter.count, np.float32), args.step, args.candidates, args.seed, diagonal=True)
     generation, checked = 0, []
     for check in range(args.checks):
         for _ in range(args.generations):
             started = time.perf_counter()
-            asked = search.ask()
+            asked = search.ask() * reads
             shares = [task.rolled(asked, random) for task in tasks]
             scores = [float(np.mean([task.score(of_task[candidate]) for task, of_task in zip(tasks, shares)]))
                       for candidate in range(len(asked))]
@@ -239,7 +247,7 @@ def main():
             generation += 1
 
         started = time.perf_counter()
-        weights = search.centre.astype(np.float32)
+        weights = search.centre.astype(np.float32) * reads
         file_name = f'adapters/check_{check:02d}.npz'
         adapters.save(out / file_name, adapter, weights, tasks[0].fixed)
         record = {'check': check, 'generation': generation, 'adapter': file_name,
