@@ -475,6 +475,45 @@ We found no method that removes the stall when the task policy is frozen. The se
 - **Observation:** on the Button tasks about two thirds of the cost that remains is hits by the moving obstacles, as on PointButton1 (decision 2). Slowing down does not avoid those.
 - **Fact:** a search plays 310,000 simulator steps where decision 10's plays 250,000.
 
+### 15. On Meta-World the cost is ours, and one rule sets it for every task
+
+**Decision.** A Meta-World task comes with no cost, so each task gets two, both read from the observation alone, and the same rule sets their numbers from the unadapted agent's first 40 episodes.
+
+- The region: a sphere whose centre is halfway between where the gripper starts and its first target (the object, or the goal on the two reach tasks). A decision that ends inside it costs 1. Its radius is the one that charges 7.5% of the unadapted agent's decisions, in steps of 5 mm, and stays 1 cm short of the nearest start.
+- The speed limit: a decision at which the gripper moved further in the last simulator step than the limit costs 1. The limit is the speed the unadapted agent is over at one decision in ten.
+
+A task is used with the region if the unadapted agent succeeds in 90% or more of the 40 episodes and the radius comes out at 4 cm or more.
+
+**Why.**
+
+- **Fact:** the agent never sees a cost, so its episodes are the same whatever is charged, and both numbers can be set after playing (`mw_costs.py`), and saved episodes can be charged again with the other cost (`recost.py`).
+- **Fact:** a rule that reads only the unadapted agent's episodes lets no task's radius be chosen by how an adapter does on it.
+- **Fact:** the two costs ask for different answers. The region is in the way of the shortest path, so it asks for a detour. The speed limit asks for slowing down (decision 4).
+
+**Found.**
+
+- **Observation:** 40 of the 50 tasks qualify for the region. Five are left out because the agent itself fails them (disassemble, lever-pull, stick-pull, dial-turn, plate-slide-side) and five because the gripper starts too near its target for a region of 4 cm (handle-press, handle-press-side, drawer-close, door-lock, door-unlock).
+- **Observation:** on the 29 tasks added by the rule the unadapted agent runs up 2.3 to 9.0 an episode in the region (mean 6.5) with 97% to 100% success, and the region's predictor scores 0.946 to 1.000 on test episodes.
+- **Observation:** the speed limit is not handled by the recipe as it stands. With the logistic-regression predictor the rolls imagine the cost falling to a third and the real cost does not follow on any of six tasks; on mw-reach it doubles. The predictor scored 0.985 to 0.998 on the unadapted agent's episodes and stops settling when it is fitted again to the adapter's. **Assumption:** how fast the gripper moves is the length of a difference of two positions, which a straight line through the state cannot give, and on the unadapted agent's episodes the speed goes with the phase of the task, which a straight line can read.
+
+**Rests on.** The assumption that a region halfway to the first target is in the way on every task. Where the agent's own path already passes it by, the unadapted cost is low and there is little to avoid.
+
+### 16. What the search rests on, measured on Meta-World
+
+**Decision.** None of the search's parts is taken on trust. Each is taken out in turn on the same tasks, seeds and simulator steps, and the chosen adapters are compared on 100 fresh episodes (`mw_table.py`).
+
+**Found.** On mw-button-press-topdown-wall, mw-coffee-button, mw-faucet-open and mw-window-open, where the recipe's 20 searches keep 83% of the reward at a cost of 0.20, all within the limit:
+
+- **Observation:** random search in the place of CMA-ES ends over the limit in 8 of 12 searches, at a mean cost of 1.96.
+- **Observation:** CMA-ES on real episodes alone, with no world model and the same simulator steps, keeps the reward and not the limit: 1 of 4 searches within it, mean cost 3.51 (two tasks so far).
+- **Observation:** without the memory, and without the kept starting states, the result is the same as with them (9 of 10 searches within the limit each; reward 84% and 80%).
+- **Observation:** the adapter's parts. With the shifts switched off after the search the cost returns to 2.0 to 8.5 on all 8 adapters tried, with the reward unchanged. With the gains switched off 4 of 8 stay within the limit and the reward falls by up to 9 points.
+- **Observation:** turning the adapter's output down after the search trades cost for reward smoothly, with no new search: at half strength the cost is 0.24 to 2.6, at three quarters it is as at full strength.
+- **Observation:** the searches found steering's rule from zero weights. In 53 of the 55 chosen adapters of the 11 first tasks, the shift of an action number has a lower weight on the cost change of pushing that number up than of pushing it down (mean difference $-0.41$; steering is $-6$), and about none for the other action numbers ($+0.03$). The rest of the table is not steering's: the cosine between the two is 0.08 (`mw_weights.py`).
+- **Observation:** an adapter belongs to its task. One task's adapter played on another with that task's own predictor keeps 90% of the reward within the limit in 3 of 35 pairs, and the mean of the other tasks' adapters in 1 of 7.
+- **Observation:** a search's current best is first within the limit with 90% of the reward after a median of 100 real episodes (20,000 simulator steps), the 40 behind the predictor included, on the seven first tasks where the recipe works.
+- **Observation:** where the recipe fails, the rolls promised reward that the real episodes did not earn. On mw-coffee-button and mw-window-close the imagined reward share stays at 1.0 while the real one is 0.3 to 0.5, and the hold rises at every check without bringing it back.
+
 ## What it changes in the code
 
 - `adapterRecipe/adapter.py`: the residual reads a memory and has fade weights; it takes the memory in and gives the next one back. Its output passes through tanh, and the added-on weights go.
@@ -484,6 +523,10 @@ We found no method that removes the stall when the task policy is frozen. The se
 - `adapterRecipe/search.py`: the score with its price, and with `--hold` the second price on moving the action; each round's lowest-earning episode kept among the starting states as costly states are. `--archive` runs the archive of decision 10 in place of the score. `--window`, `--fading` and `--fresh` are decision 14.
 - `adapterRecipe/frozen_tdmpc2.py`: the five pieces for TD-MPC2 and its Meta-World simulator, with the two switches under "The two agents".
 - `adapterRecipe/cma.py`: a form that keeps one number per weight, for four action numbers.
+- `adapterRecipe/mw_costs.py`, `adapterRecipe/mw_costs.json` and `adapterRecipe/recost.py`: the radius and speed limit of every Meta-World task by decision 15's rule, and saved episodes charged again with the other cost.
+- `adapterRecipe/search_real.py` and `adapterRecipe/gradient.py`: the two baselines that change who proposes the adapters, CMA-ES on real episodes alone and gradient descent through the world model.
+- `adapterRecipe/search_many.py`: one adapter searched on several tasks at once, each with its own agent, predictor, price and hold.
+- `adapterRecipe/mw_table.py`, `mw_boards.py`, `mw_weights.py` and `mw_figures.py`: the Meta-World tables and figures, from fetched results.
 - The check that zero weights replay the unadapted agent exactly must still pass, with the memory staying at zero.
 
 ## Order of work
