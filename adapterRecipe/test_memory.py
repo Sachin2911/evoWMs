@@ -326,6 +326,29 @@ class Rolls(unittest.TestCase):
         full = np.full((5, adapter.remembered), 0.9, np.float32)
         self.assertFalse(np.array_equal(imagination.roll(weights, 8, seed=3, memory=full)['reward'], adapted['reward']))
 
+    def test_rolled_together(self):
+        """Several candidates rolled in one batch give what each gives rolled alone, with and without the memory."""
+        for settings in ({}, {'memory': False}, {'added_on': True}, {'stop': False}):
+            frozen, state, predictor = made_up(states=5)
+            adapter = adapters.MemoryAdapter(2, **settings)
+            fixed = Adapter().fixed(frozen, state, predictor, adapter)
+            # Without the model's noise, as TD-MPC2's has none.
+            imagination = Imagination(frozen, adapter, fixed, state, sample=False)
+            rows = np.random.default_rng(11).normal(size=(4, adapter.count)).astype(np.float32)
+            rows[0] = 0
+            full = np.random.default_rng(12).uniform(-0.9, 0.9, (5, max(adapter.remembered, 1))).astype(np.float32)
+            for memory in (None, full):
+                together = imagination.roll_together(rows, 8, memory=memory)
+                self.assertEqual(len(together), 4)
+                for row, roll in zip(rows, together):
+                    alone = imagination.roll(row, 8, memory=memory)
+                    for name in alone:
+                        # The made-up model magnifies a difference in the last digit at every decision, so the
+                        # first decisions are held to the last digits and the later ones to the first.
+                        np.testing.assert_allclose(roll[name][:3], alone[name][:3], rtol=1e-4, atol=1e-4, err_msg=name)
+                        np.testing.assert_allclose(roll[name], alone[name], rtol=0.05, atol=0.05, err_msg=name)
+                self.assertFalse(together[0]['moved'].any())
+
 
 class MadeUpPlayer:
     """The made-up agent with a made-up simulator: its own model with other noise, and a cost for one corner of the state."""

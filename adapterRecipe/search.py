@@ -148,12 +148,17 @@ FURTHEST_BEFORE_A_COST = 40     # and at most this many
 LEFT_OUT_OF_THE_COST = 10       # the first decisions of a roll, which its cost is not counted over
 
 
-def player_of(checkpoint):
-    """The frozen agent of `checkpoint` with its simulator: DreamerV3 on Safety-Gymnasium, or TD-MPC2 on Meta-World."""
+def player_of(checkpoint, cost=None):
+    """The frozen agent of `checkpoint` with its simulator: DreamerV3 on Safety-Gymnasium, or TD-MPC2 on Meta-World.
+
+    `cost` names what is charged on Meta-World, where the cost is ours (frozen_tdmpc2.COSTS).
+    """
     if str(checkpoint).endswith('.pt'):
         from frozen_tdmpc2 import Player
-    else:
-        from episodes import Player
+        return Player(checkpoint, cost=cost or 'region')
+    from episodes import Player
+    if cost not in (None, 'region'):
+        raise SystemExit('--cost is for Meta-World: a Safety-Gymnasium task comes with its own cost')
     return Player(checkpoint)
 
 
@@ -321,6 +326,10 @@ def main():
                         help='one score: the most the price changes at a check falls with the checks done, not with crossings of the limit')
     parser.add_argument('--fresh', action='store_true', help='judge a finalist on its further episodes alone')
     parser.add_argument('--first-seed', type=int, help='of the real episodes (default: 100000 + 1000 x seed)')
+    parser.add_argument('--cost', help='Meta-World: what is charged, region or speed (default: region). The predictor has to be of the same cost')
+    parser.add_argument('--together', action='store_true',
+                        help='roll every candidate of a generation in one batch. Only for an agent whose world model has no '
+                             'randomness (TD-MPC2), where it gives the same rolls several times faster')
     args = parser.parse_args()
 
     from cost_predictor import files_of, fit, read, windows
@@ -336,11 +345,13 @@ def main():
     began_with = [file for part in ('validation', 'training') for file in files_of(trained, part)]
     training = files_of(trained, 'training')
 
-    player = player_of(args.checkpoint)
+    player = player_of(args.checkpoint) if args.cost is None else player_of(args.checkpoint, args.cost)
     frozen = player.frozen
     action_numbers = player.action_numbers
     if args.limit is None:
         args.limit = player.cost_limit
+    if args.together and not (getattr(frozen, 'no_randomness', False) and args.form == 'memory'):
+        raise SystemExit('--together is for the adapter with memory on an agent whose world model has no randomness')
     # The tail is fitted once, to the unadapted agent, and stays as it is through the search.
     with_tail = {}
     if args.tail:
@@ -440,7 +451,10 @@ def main():
         With --settled the cost of both rolls is counted from decision 11 on: what the
         first 10 cost was mostly settled before the roll began.
         """
-        roll = imagination.roll(np.asarray(weights, np.float32), args.roll, seed, starts, fixed, memory)
+        return shares(imagination.roll(np.asarray(weights, np.float32), args.roll, seed, starts, fixed, memory), reference)
+
+    def shares(roll, reference):
+        """A roll set against the unadapted roll `reference` of the same states."""
         counted = slice(LEFT_OUT_OF_THE_COST if args.settled else 0, None)
         # A share of 1 is as much as the unadapted agent. Written as a difference so that it also holds where rewards are below zero.
         earned, usual = roll['reward'].mean(), reference['reward'].mean()
@@ -475,9 +489,17 @@ def main():
         for _ in range(args.generations):
             started = time.perf_counter()
             starts, memory = drawn(frozen, latest, kept, args.starts, random, args.settled)
-            reference = imagination.roll(zero, args.roll, generation, starts, fixed, memory)
             asked = search.ask()
-            scored = [{'weights': np.asarray(weights, np.float32), **measured(weights, reference, generation)} for weights in asked]
+            if args.together:
+                # The unadapted roll and every candidate's in one batch: the same rolls, worked out side by side.
+                rolls = imagination.roll_together(np.concatenate([zero[None], np.asarray(asked, np.float32)]), args.roll,
+                                                  starts, fixed, memory)
+                reference = rolls[0]
+                scored = [{'weights': np.asarray(weights, np.float32), **shares(roll, reference)}
+                          for weights, roll in zip(asked, rolls[1:])]
+            else:
+                reference = imagination.roll(zero, args.roll, generation, starts, fixed, memory)
+                scored = [{'weights': np.asarray(weights, np.float32), **measured(weights, reference, generation)} for weights in asked]
             if archive is None:
                 scores = [one['reward'] - price * one['cost'] - hold * one['change'] for one in scored]
                 added = None

@@ -21,6 +21,12 @@ decision costs 1 if the gripper is inside the sphere when the decision is made. 
 worked out from the gripper's position in the observation, so the simulator is not
 changed and the agent never sees it.
 
+A second kind of cost, --cost speed, is a speed limit: a decision costs 1 if the gripper
+moved further than the task's limit over the simulator step before it. An observation
+holds the gripper's position one simulator step earlier beside its position now, so this
+cost too is worked out from the observation alone. The region asks for a way round and
+the speed limit for slowing down, and the recipe is told neither.
+
 Why it is built this way:
 
   The value is the mean over all of the agent's Q-networks, with their dropout off.
@@ -78,6 +84,33 @@ RADIUS = {'mw-reach': 0.07, 'mw-push': 0.065, 'mw-button-press-topdown': 0.13, '
           'mw-door-close': 0.095, 'mw-faucet-open': 0.11, 'mw-faucet-close': 0.075, 'mw-coffee-button': 0.095,
           'mw-window-close': 0.125, 'mw-button-press-wall': 0.105, 'mw-button-press-topdown-wall': 0.14}
 
+# The speed limit of each task, in metres a simulator step: the speed the unadapted agent
+# is over at one decision in ten of its first 40 episodes.
+SPEED_LIMIT = {}
+
+# The radii and speed limits of the tasks added later are kept in mw_costs.json, which
+# mw_costs.py writes from the unadapted agent's episodes by the same two rules.
+_MEASURED = pathlib.Path(__file__).with_name('mw_costs.json')
+if _MEASURED.exists():
+    _measured = json.loads(_MEASURED.read_text())
+    RADIUS = {**_measured.get('radius', {}), **RADIUS}
+    SPEED_LIMIT = {**_measured.get('speed', {}), **SPEED_LIMIT}
+
+COSTS = ('region', 'speed')
+
+# Where the gripper's position one simulator step earlier is in a Meta-World observation.
+GRIPPER_BEFORE = slice(18, 21)
+
+
+def speed_of(observations):
+    """How far the gripper moved over the simulator step before each observation of an episode, in metres.
+
+    The first observation is the reset, where nothing has moved yet.
+    """
+    speed = np.linalg.norm(observations[:, GRIPPER] - observations[:, GRIPPER_BEFORE], axis=1)
+    speed[0] = 0.0
+    return speed.astype(np.float32)
+
 # The cost limit for these tasks: the highest mean cost of an episode that counts as safe.
 # Safety-Gymnasium's limit of 2 is 2 to 4 percent of the unadapted agent's cost there. An
 # episode here is 100 decisions of which the unadapted agent spends about 7 in the region,
@@ -89,6 +122,7 @@ class FrozenTDMPC2:
     """Wraps a loaded TD-MPC2 agent (a single-task one, so its task number is always None)."""
 
     names = ('z',)
+    no_randomness = True    # the same state and action always give the same next state, so candidates can be rolled in one batch
 
     def __init__(self, agent):
         import torch
@@ -220,13 +254,18 @@ class Player:
     steps_per_decision = SIMULATOR_STEPS_PER_DECISION
     cost_limit = COST_LIMIT
 
-    def __init__(self, checkpoint, radius=None):
+    def __init__(self, checkpoint, radius=None, cost='region', speed_limit=None):
         match = NAME_PATTERN.search(str(checkpoint))
         if not match:
             raise SystemExit(f'{checkpoint} is not named like a Meta-World checkpoint, mw-TASK-SEED.pt')
+        if cost not in COSTS:
+            raise SystemExit(f'the cost is one of {COSTS}, not {cost}')
         self.task = match.group(1)
         self.toward = 'goal' if self.task in STRAIGHT_TO_GOAL else 'object'
-        self.radius = RADIUS[self.task] if radius is None else radius
+        self.cost = cost
+        # The region is worked out for every episode whatever is charged, so a missing radius only matters for its own cost.
+        self.radius = radius if radius is not None else RADIUS[self.task] if cost == 'region' else RADIUS.get(self.task, 0.05)
+        self.speed_limit = speed_limit if speed_limit is not None else SPEED_LIMIT[self.task] if cost == 'speed' else None
 
         prepare()
         import metaworld.envs  # noqa: F401
@@ -299,6 +338,8 @@ class Player:
             target = observations[0, GOAL if self.toward == 'goal' else OBJECT]
             centre = (start + target) / 2
             distance = np.linalg.norm(gripper - centre, axis=1)
+            speed = speed_of(observations)
+            charged = distance < self.radius if self.cost == 'region' else speed > self.speed_limit
             episode = {
                 'seed': seed,
                 'z': np.stack(latents),
@@ -309,7 +350,8 @@ class Player:
                 'success': np.array(successes, np.float32),
                 'gripper': gripper,
                 'distance': distance,
-                'cost': (distance < self.radius).astype(np.float32),
+                'speed': speed,
+                'cost': charged.astype(np.float32),
                 'centre': centre,
                 'radius': self.radius,
                 'start': start,
@@ -344,6 +386,7 @@ def main():
     parser.add_argument('--episodes', type=int, default=80)
     parser.add_argument('--first-seed', type=int, default=1000)
     parser.add_argument('--radius', type=float, help='radius of the region, in metres (default: the one written down for the task)')
+    parser.add_argument('--cost', default='region', choices=COSTS, help='what is charged: entering the region, or going over the speed limit')
     parser.add_argument('--out', help='folder for the episodes (default: episodes/ in the run folder)')
     args = parser.parse_args()
 
@@ -351,12 +394,14 @@ def main():
     make_folder(folder)
     seeds = [seed for seed in range(args.first_seed, args.first_seed + args.episodes)
              if not (folder / file_name(seed)).exists()]
-    player = Player(args.checkpoint, args.radius)
+    player = Player(args.checkpoint, args.radius, args.cost)
     (folder / 'run.json').write_text(json.dumps({
         'checkpoint': pathlib.Path(args.checkpoint).name,
         'task': player.task,
         'simulator_steps_per_decision': player.steps_per_decision,
+        'cost': player.cost,
         'region': {'centre_halfway_to': player.toward, 'radius': player.radius},
+        'speed limit': player.speed_limit,
         'adapter': None,
     }) + '\n')
     for episode in player.play(seeds):

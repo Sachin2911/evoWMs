@@ -369,14 +369,22 @@ class MemoryAdapter:
         memory     the memory at this decision, one row per state; start() gives the first
         strength   what the gains and shifts are multiplied by before they are applied to
                    the action. It is a plain number, set when the adapter is played and
-                   never searched. The memory and `output` keep the gains and shifts as
-                   the layer gave them
+                   never searched, or a pair of them: one for the gains and one for the
+                   shifts, so that either can be switched off to see what the other
+                   does alone. The memory and `output` keep the gains and shifts as the
+                   layer gave them
+
+        `weights` can also be several rows, one per candidate. The states are then those
+        of the first candidate, then those of the second, and so on, the same number for
+        each, and every candidate decides for its own states with its own weights. It is
+        the same arithmetic as one call per candidate, done in one batch.
 
         Returns `action`, `memory` for the next decision, and `output`: the gains and
         then the shifts.
         """
         xp = frozen.xp
-        if tuple(weights.shape) != (self.count,):
+        together = len(tuple(weights.shape)) == 2
+        if tuple(weights.shape)[-1] != self.count or len(tuple(weights.shape)) > 2:
             raise ValueError(f'this adapter has {self.count} weights, and was given an array of shape {tuple(weights.shape)}')
         state = {name: state[name] for name in frozen.names}
         proposed = frozen.as_float(proposed)
@@ -385,24 +393,44 @@ class MemoryAdapter:
                                    fixed.get('tail'))
         inputs = squashed(xp, numbers_by_stretch(frozen, imagined), fixed['sizes'])
 
-        table = weights[:self._in_table].reshape(self.outputs, self._columns)
-        summed = inputs @ table[:, :self.inputs].T
-        if self.remembered:
-            summed = summed + memory @ table[:, self.inputs:self.inputs + self.remembered].T
-        if self.added_on:
-            summed = summed + table[:, -1]
+        if together:
+            # One table per candidate, each applied to that candidate's own states.
+            candidates = weights.shape[0]
+            table = weights[:, :self._in_table].reshape(candidates, self.outputs, self._columns)
+            read = inputs.reshape(candidates, -1, self.inputs)
+            summed = xp.einsum('csi,coi->cso', read, table[:, :, :self.inputs])
+            if self.remembered:
+                summed = summed + xp.einsum('csi,coi->cso', memory.reshape(candidates, -1, self.remembered),
+                                            table[:, :, self.inputs:self.inputs + self.remembered])
+            if self.added_on:
+                summed = summed + table[:, None, :, -1]
+            summed = summed.reshape(-1, self.outputs)
+        else:
+            table = weights[:self._in_table].reshape(self.outputs, self._columns)
+            summed = inputs @ table[:, :self.inputs].T
+            if self.remembered:
+                summed = summed + memory @ table[:, self.inputs:self.inputs + self.remembered].T
+            if self.added_on:
+                summed = summed + table[:, -1]
         # tanh is the ceiling inside the loop: without it a memory that feeds on itself grows without limit.
         output = xp.tanh(summed)
         gain, shift = output[:, :self.action_numbers], output[:, self.action_numbers:]
         if strength != 1.0:
             # The output is turned up or down after the tanh. Larger weights would not do the same: the tanh would cut them off.
-            gain, shift = strength * gain, strength * shift
+            of_gain, of_shift = strength if isinstance(strength, tuple) else (strength, strength)
+            gain, shift = of_gain * gain, of_shift * shift
         moved = xp.clip(clipped * (1 + gain) + shift, -1, 1)
         # A number that is left where it was is handed back as the agent gave it.
         action = xp.where(moved == clipped, proposed, moved)
         if self.remembered:
-            fade = 1 / (1 + xp.exp(-weights[self._in_table:]))
-            memory = (1 - fade) * memory + fade * output
+            if together:
+                # Each candidate's fade rates, for each of its states.
+                fade = (1 / (1 + xp.exp(-weights[:, self._in_table:])))[:, None, :]
+                memory = ((1 - fade) * memory.reshape(candidates, -1, self.remembered)
+                          + fade * output.reshape(candidates, -1, self.remembered)).reshape(-1, self.remembered)
+            else:
+                fade = 1 / (1 + xp.exp(-weights[self._in_table:]))
+                memory = (1 - fade) * memory + fade * output
         return {'action': action, 'memory': memory, 'output': output}
 
     def compiled(self, frozen, everything=False, strength=1.0):

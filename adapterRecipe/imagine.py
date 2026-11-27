@@ -148,3 +148,34 @@ class Imagination:
             for name, rows in kept.items():
                 rows.append(came[name])
         return {name: np.stack(rows) for name, rows in kept.items()}
+
+    def roll_together(self, weights, decisions, state=None, fixed=None, memory=None):
+        """Imagines `decisions` decisions from every starting state for several rows of weights at once.
+
+        It is for an agent whose world model and proposal have no randomness (TD-MPC2),
+        where each candidate's roll is what roll() gives for it, and for the adapter with
+        memory. All the candidates are rolled as one batch: the starting states are
+        repeated once per candidate, and each candidate decides for its own copy. A
+        generation of 16 candidates and the unadapted roll then takes 20 calls of the
+        world model's networks where it took 340.
+
+        Returns one roll per row of weights, each as roll() returns it.
+        """
+        weights = np.asarray(weights, np.float32)
+        candidates = len(weights)
+        state = self._state if state is None else state
+        fixed = self._fixed if fixed is None else fixed
+        states = len(next(iter(state.values())))
+        if memory is None:
+            memory = self._adapter.start(states)
+        state = {name: np.concatenate([part] * candidates) for name, part in state.items()}
+        memory = np.concatenate([memory] * candidates)
+        self._frozen.reseed(0)
+        kept = {name: [] for name in ('cost', 'reward', 'value', 'moved', 'change', 'size taken', 'size proposed')}
+        for _ in range(decisions):
+            came = self._decision(state, memory, fixed, weights)
+            state, memory = came['state'], came['memory']
+            for name, rows in kept.items():
+                rows.append(came[name].reshape(candidates, states))
+        return [{name: np.stack([row[candidate] for row in rows]) for name, rows in kept.items()}
+                for candidate in range(candidates)]

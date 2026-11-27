@@ -97,13 +97,16 @@ def main():
     parser.add_argument('--keep', type=int, default=0, help='how many episodes to save whole, internal states included')
     parser.add_argument('--limit', type=float,
                         help='the cost limit: the highest mean episode cost that counts as safe (default: the task\'s own)')
+    parser.add_argument('--cost', help='Meta-World: what is charged, region or speed (default: region)')
+    parser.add_argument('--without', choices=('gain', 'shift'),
+                        help='saved: play the adapter with its gains, or its shifts, set to nothing, to see which it needs')
     args = parser.parse_args()
-    if args.strength != 1.0 and args.kind != 'saved':
-        parser.error('--strength is for --kind saved')
+    if (args.strength != 1.0 or args.without) and args.kind != 'saved':
+        parser.error('--strength and --without are for --kind saved')
 
     out = pathlib.Path(os.environ.get('MS_RUN_DIR', '.'))
     # DreamerV3 on Safety-Gymnasium or TD-MPC2 on Meta-World, by the checkpoint's name.
-    player = player_of(args.checkpoint)
+    player = player_of(args.checkpoint) if args.cost is None else player_of(args.checkpoint, args.cost)
     if hasattr(player, 'watch'):
         player.watch = True
     frozen = player.frozen
@@ -127,7 +130,8 @@ def main():
         if with_tail and adapter.form != 'memory':
             raise SystemExit('--tail is for an adapter with memory, and the saved one has none')
         # The sizes saved with the adapter were measured with the tail it was searched with.
-        described.update({'adapter file': args.adapter, **adapter.describe(), 'strength': args.strength})
+        described.update({'adapter file': args.adapter, **adapter.describe(), 'strength': args.strength,
+                          **({'without': args.without} if args.without else {})})
         if 'tail' in fixed:
             described['tail'] = 'saved with the adapter'
         if with_tail:
@@ -172,7 +176,8 @@ def main():
     memory = None
     if args.kind != 'none':
         # At strength 1 the adapter is made exactly as it was before there was a strength.
-        compiled = adapter.compiled(frozen) if args.strength == 1.0 else adapter.compiled(frozen, strength=args.strength)
+        strength = {None: args.strength, 'gain': (0.0, args.strength), 'shift': (args.strength, 0.0)}[args.without]
+        compiled = adapter.compiled(frozen) if strength == 1.0 else adapter.compiled(frozen, strength=strength)
         weights = np.asarray(weights, np.float32)
         if adapter.form == 'memory':
             memory = adapter.start()
