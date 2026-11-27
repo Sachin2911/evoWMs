@@ -212,10 +212,12 @@ def main():
         if number < args.keep:
             save(episode, out / 'episodes')
         moved = (np.clip(episode['action'], -1, 1) != np.clip(episode['proposed'], -1, 1)).any(1)
-        far = np.abs(np.clip(episode['action'], -1, 1) - np.clip(episode['proposed'], -1, 1)).max(1) > 0.1
+        changed = np.abs(np.clip(episode['action'], -1, 1) - np.clip(episode['proposed'], -1, 1)).max(1)
+        far = changed > 0.1
         watched = {name: episode[name] for name in episode
                    if name in ('reward', 'cost', 'speed', 'x', 'y', 'goals', 'success', 'distance') or name.startswith(('cost_', 'near_'))}
         watched['moved'] = moved.astype(np.float32)
+        watched['changed'] = changed.astype(np.float32)    # the most any action number was moved by, at each decision
         for name, values in watched.items():
             by_decision.setdefault(name, []).append(values)
         rows.append({
