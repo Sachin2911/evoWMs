@@ -356,7 +356,7 @@ class MemoryAdapter:
                     table[self.action_numbers + number, column] = scale
         return np.concatenate([table.ravel(), np.zeros(self.remembered, np.float32)])
 
-    def decide(self, frozen, fixed, weights, state, proposed, memory, strength=1.0):
+    def decide(self, frozen, fixed, weights, state, proposed, memory, strength=1.0, hand_back=True):
         """The action to take in every state of a batch, and the memory to carry to the next decision.
 
         fixed      what is measured and never searched: `predictor`, the cost predictor,
@@ -373,6 +373,11 @@ class MemoryAdapter:
                    shifts, so that either can be switched off to see what the other
                    does alone. The memory and `output` keep the gains and shifts as the
                    layer gave them
+
+        hand_back  False gives the action as the adapter worked it out even where it
+                   left a number where it was. Only gradient.py asks for that: handing the
+                   agent's own number back is a switch, and a switch has no slope, so at
+                   zero weights no gradient would reach the weights at all
 
         `weights` can also be several rows, one per candidate. The states are then those
         of the first candidate, then those of the second, and so on, the same number for
@@ -421,7 +426,7 @@ class MemoryAdapter:
             gain, shift = of_gain * gain, of_shift * shift
         moved = xp.clip(clipped * (1 + gain) + shift, -1, 1)
         # A number that is left where it was is handed back as the agent gave it.
-        action = xp.where(moved == clipped, proposed, moved)
+        action = xp.where(moved == clipped, proposed, moved) if hand_back else moved
         if self.remembered:
             if together:
                 # Each candidate's fade rates, for each of its states.

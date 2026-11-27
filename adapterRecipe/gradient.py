@@ -18,6 +18,11 @@ The gradient runs through everything a roll is made of: the adapter's layer and 
 memory, the look-ahead it reads, the world model's steps, and the agent's own proposals in
 the states that follow. The world model's weights are not changed.
 
+In these rolls the adapter gives its own action at every decision (hand_back=False in
+adapter.decide). When it plays, an action number it left where it was is handed back as
+the agent gave it, through a switch that no gradient passes: at zero weights every number
+is handed back, and the gradient would be zero.
+
 A step is rolled from fewer states than a candidate of CMA-ES is (32 against 256), because
 what has to be kept to differentiate a roll grows with the states. With 16 steps a
 generation it sees 512 rolls where CMA-ES sees 4,352.
@@ -61,7 +66,7 @@ class Descent:
         reward = cost = change = 0.0
         for decision in range(decisions):
             proposed = frozen.propose(state)
-            made = adapter.decide(frozen, fixed, weights, state, proposed, memory)
+            made = adapter.decide(frozen, fixed, weights, state, proposed, memory, hand_back=False)
             action, memory = made['action'], made['memory']
             state, earned = frozen.step(state, action)
             taken, offered = xp.clip(frozen.as_float(action), -1, 1), xp.clip(frozen.as_float(proposed), -1, 1)

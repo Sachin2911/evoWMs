@@ -23,7 +23,7 @@ DEFAULT_PARTITION = "batch"
 # a EGL device display"), and because a failed job frees its node at once, the next job
 # lands on the same node and fails too.
 EXCLUDED_NODES = {
-    "batch": ["mscluster129"],
+    "batch": ["mscluster129", "mscluster171"],
     "bigbatch": ["mscluster44", "mscluster48", "mscluster65", "mscluster71", "mscluster75", "mscluster76", "mscluster82"],
 }
 DEFAULT_TIME = "01:00:00"
