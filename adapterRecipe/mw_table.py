@@ -140,12 +140,12 @@ def main():
             for arm in sorted({one['arm'] for one in of_cost if one['task'] == task}):
                 mine = sorted((one for one in of_cost if one['task'] == task and one['arm'] == arm), key=lambda one: one['seed'])
                 table[(task, arm)] = of_arm(mine, usual)
-                rows.append({'cost': cost, 'task': task, 'arm': arm, **table[(task, arm)]})
+                rows.append({'kind': cost, 'task': task, 'arm': arm, **table[(task, arm)]})
             for (base_task, base_cost, name), saved in baselines.items():
                 if base_task == task and base_cost == cost:
                     summary = saved['summary']
-                    rows.append({'cost': cost, 'task': task, 'baseline': name, 'episodes': summary['episodes'],
-                                 'reward': summary['reward'], 'cost of an episode': summary['cost'], 'success': summary['success'],
+                    rows.append({'kind': cost, 'task': task, 'baseline': name, 'episodes': summary['episodes'],
+                                 'reward': summary['reward'], 'cost': summary['cost'], 'success': summary['success'],
                                  'kept': summary['reward'][0] / usual['reward'][0] if usual else None})
 
         print(f'\n=== cost: {cost}. {RECIPE} on every task ===')
