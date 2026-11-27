@@ -113,8 +113,13 @@ def read(roots):
             if board is None or run in counted:
                 continue    # no scoreboard yet, or the same run fetched into two folders
             counted.add(run)
+            arm = arm_of(final['settings'])
+            chosen = file.parent / 'final.npz'
+            if chosen.exists() and 'predictor_first' in np.load(chosen).files:
+                # The cost predictor has a hidden layer (cost_predictor.py --hidden), which the settings do not say.
+                arm = 'predictor with a hidden layer' if arm == RECIPE else f'{arm}, predictor with a hidden layer'
             searches.append({'task': final['task'], 'cost': final['settings'].get('cost') or 'region',
-                             'arm': arm_of(final['settings']), 'seed': final['settings']['seed'],
+                             'arm': arm, 'seed': final['settings']['seed'],
                              'limit': final['settings']['limit'], 'steps': final['simulator steps'],
                              'board': board['summary'], 'board file': board['file'], 'where': str(file.parent)})
     return searches, baselines
