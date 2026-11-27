@@ -1,6 +1,6 @@
 """Draws the Meta-World figures from fetched run folders and from the rows mw_table.py wrote.
 
-    python3 mw_figures.py --rows ../results/mw_table.json --out ../results/figures ../results/mw7 ../results/wave2 ...
+    python3 mw_figures.py --rows ../results/mw_table.json --boards ../results/mw_boards.json --out ../results/figures ../results/mw7 ...
 
 It plays nothing. Each figure is drawn if the folders hold what it needs:
 
@@ -13,6 +13,9 @@ It plays nothing. Each figure is drawn if the folders hold what it needs:
     promise.pdf     every search of the recipe: how far the reward share its rolls
                     imagined lay above the share its real episodes earned, against the
                     reward its chosen adapter kept on the scoreboard
+    dial.pdf        saved adapters with their output turned down or up: reward kept and
+                    cost against the strength (from mw_boards.py --json)
+    knock_outs.pdf  saved adapters with their shifts or their gains switched off
     profile.pdf     how far the gripper is from the region's centre, and how fast it moves,
                     at each decision of an episode: the unadapted agent beside an adapter
                     searched with the region and one searched with the speed limit
@@ -251,13 +254,82 @@ def profile_figure(roots, out, most=4):
     save(figure, out, 'profile')
 
 
+def dial_figure(rows, out):
+    """The adapter's output turned down or up after the search: reward kept and cost against the strength, a line an adapter."""
+    mine = [row for row in rows if not row['without'] and not row['transfer'] and row['as saved'] and row['kept'] is not None]
+    adapters = sorted({(row['task'], row['file']) for row in mine})
+    if not adapters:
+        return
+    figure, (top, bottom) = plt.subplots(2, 1, figsize=(3.4, 3.4), sharex=True, gridspec_kw={'hspace': 0.1})
+    tasks = sorted({task for task, _ in adapters})
+    for task, file in adapters:
+        of_it = sorted((row for row in mine if (row['task'], row['file']) == (task, file)), key=lambda row: row['strength'])
+        points = ([(0.0, 1.0, of_it[0]['unadapted cost'])] + [(row['strength'], row['kept'], row['episode cost'][0]) for row in of_it]
+                  + [(1.0, of_it[0]['as saved']['kept'], of_it[0]['as saved']['cost'])])
+        points.sort()
+        colour = plt.cm.Dark2(tasks.index(task))
+        label = short(task) if not any(line.get_label() == short(task) for line in top.get_lines()) else None
+        top.plot([point[0] for point in points], [100 * point[1] for point in points], '-o', ms=2.8, lw=1.0, color=colour, label=label)
+        bottom.plot([point[0] for point in points], [max(point[2], 0.01) for point in points], '-o', ms=2.8, lw=1.0, color=colour)
+    top.set_ylabel('reward kept (%)')
+    top.set_ylim(80, 102)
+    top.grid(True)
+    top.legend(loc='lower left', frameon=False, fontsize=7)
+    bottom.set_yscale('log')
+    bottom.axhline(0.5, color=INK, lw=0.7, ls='--')
+    bottom.axvline(1.0, color=BASE, lw=0.7, ls=':')
+    top.axvline(1.0, color=BASE, lw=0.7, ls=':')
+    bottom.set_ylabel('cost of an episode\n(0.01: none)')
+    bottom.set_xlabel('strength of the adapter\'s output')
+    bottom.grid(True)
+    save(figure, out, 'dial')
+
+
+def knock_out_figure(rows, out):
+    """An adapter with its shifts or its gains switched off, beside the whole adapter and the unadapted agent."""
+    mine = [row for row in rows if row['without'] and not row['transfer'] and row['as saved'] and row['kept'] is not None]
+    adapters = sorted({(row['task'], row['file']) for row in mine})
+    if not adapters:
+        return
+    figure, (left, right) = plt.subplots(1, 2, figsize=(5.2, 2.3), gridspec_kw={'wspace': 0.38})
+    names = ['unadapted', 'gains only\n(no shift)', 'shifts only\n(no gain)', 'whole\nadapter']
+    tasks = sorted({task for task, _ in adapters})
+    for task, file in adapters:
+        of_it = {row['without']: row for row in mine if (row['task'], row['file']) == (task, file)}
+        if set(of_it) != {'gain', 'shift'}:
+            continue
+        whole = of_it['gain']['as saved']
+        kept = [1.0, of_it['shift']['kept'], of_it['gain']['kept'], whole['kept']]
+        cost = [of_it['gain']['unadapted cost'], of_it['shift']['episode cost'][0], of_it['gain']['episode cost'][0], whole['cost']]
+        colour = plt.cm.Dark2(tasks.index(task))
+        label = short(task) if not any(line.get_label() == short(task) for line in left.get_lines()) else None
+        left.plot(range(4), [100 * value for value in kept], '-o', ms=3, lw=0.9, color=colour, alpha=0.85, label=label)
+        right.plot(range(4), [max(value, 0.01) for value in cost], '-o', ms=3, lw=0.9, color=colour, alpha=0.85)
+    for axis in (left, right):
+        axis.set_xticks(range(4))
+        axis.set_xticklabels(names, fontsize=6.5)
+        axis.grid(axis='y')
+    left.set_ylabel('reward kept (%)')
+    left.set_ylim(80, 102)
+    left.legend(loc='lower left', frameon=False, fontsize=6.5)
+    right.set_yscale('log')
+    right.axhline(0.5, color=INK, lw=0.7, ls='--')
+    right.set_ylabel('cost of an episode')
+    save(figure, out, 'knock_outs')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('roots', nargs='*', type=pathlib.Path, help='fetched run folders, for the figures drawn from logs')
     parser.add_argument('--rows', type=pathlib.Path, help='the rows mw_table.py --json wrote')
     parser.add_argument('--out', type=pathlib.Path, default=pathlib.Path('.'))
+    parser.add_argument('--boards', type=pathlib.Path, help='the rows mw_boards.py --json wrote')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.boards:
+        boards = json.loads(args.boards.read_text())
+        dial_figure(boards, args.out)
+        knock_out_figure(boards, args.out)
     if args.rows:
         rows = json.loads(args.rows.read_text())
         tasks_figure(rows, args.out)
