@@ -19,7 +19,9 @@ For each cost it prints
                                 over those tasks
 
 Each adapter's numbers are means over its scoreboard episodes, and an arm's are means over
-its searches with the standard error between them.
+its searches with the standard error between them. Each arm is also set against the recipe
+with a shuffle test: the arms of the searches are shuffled within each task, and p is the
+share of shuffles that give a difference at least as large as the one seen.
 
     python3 mw_table.py ../results/mw7 ../results/vast/B ../results/wave2 --json ../results/mw_table.json
 """
@@ -126,6 +128,28 @@ def of_arm(mine, usual):
     return row
 
 
+def by_chance(one, other, draws=20000, seed=0):
+    """How often shuffling which arm a search belongs to, within each task, gives a difference as large as the one seen.
+
+    `one` and `other` hold a list of numbers per task, one number a search. The difference
+    is the mean over the tasks of one arm's mean less the other's. Returns it and the
+    share of `draws` shuffles whose difference is at least as far from zero.
+    """
+    random = np.random.default_rng(seed)
+    tasks = [task for task in one if task in other]
+    def difference(pairs):
+        return float(np.mean([np.mean(a) - np.mean(b) for a, b in pairs]))
+    seen = difference([(one[task], other[task]) for task in tasks])
+    as_far = 0
+    for _ in range(draws):
+        pairs = []
+        for task in tasks:
+            mixed = random.permutation(np.concatenate([one[task], other[task]]))
+            pairs.append((mixed[:len(one[task])], mixed[len(one[task]):]))
+        as_far += abs(difference(pairs)) >= abs(seen) - 1e-12
+    return seen, (as_far + 1) / (draws + 1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('roots', nargs='+', type=pathlib.Path)
@@ -208,6 +232,18 @@ def main():
                           f'cost {np.mean([row["cost"][0] for row in mine]):5.2f}  within '
                           f'{sum(row["within"] for row in mine)}/{sum(row["searches"] for row in mine)}  '
                           f'success {np.mean([row["success"][0] for row in mine]):4.0%}')
+            print('each arm against the recipe on the tasks they share: the difference of the means over those tasks, '
+                  'and how often shuffled arms give as much:')
+            for arm in arms[1:]:
+                shared = [task for task in compared if (task, arm) in table and (task, RECIPE) in table and 'kept' in table[(task, arm)]]
+                if not shared:
+                    continue
+                def each(which, index, tasks=shared):
+                    usual = {task: table[(task, which)]['reward'][0] / table[(task, which)]['kept'][0] for task in tasks}
+                    return {task: [one[index] / (usual[task] if index == 0 else 1) for one in table[(task, which)]['each']] for task in tasks}
+                kept, kept_chance = by_chance(each(arm, 0), each(RECIPE, 0))
+                more, cost_chance = by_chance(each(arm, 1), each(RECIPE, 1))
+                print(f'    {arm:44s} {len(shared):2d} tasks  reward kept {kept:+7.1%} (p {kept_chance:.3f})  cost {more:+5.2f} (p {cost_chance:.3f})')
     if args.json:
         args.json.write_text(json.dumps(rows, indent=1) + '\n')
 
