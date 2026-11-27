@@ -13,6 +13,9 @@ It plays nothing. Each figure is drawn if the folders hold what it needs:
     promise.pdf     every search of the recipe: how far the reward share its rolls
                     imagined lay above the share its real episodes earned, against the
                     reward its chosen adapter kept on the scoreboard
+    episode.pdf     by decision of an episode, on the tasks named with --episode: the
+                    reward, the share of episodes inside the region and how far the action
+                    is moved, for the unadapted agent and each arm's chosen adapters
     dial.pdf        saved adapters with their output turned down or up: reward kept and
                     cost against the strength (from mw_boards.py --json)
     knock_outs.pdf  saved adapters with their shifts or their gains switched off
@@ -222,7 +225,8 @@ def profile_figure(roots, out, most=4):
             saved = json.loads(file.read_text())
             played = saved['played']
             plain = played.get('strength', 1.0) == 1.0 and not played.get('without') and not played.get('predictor')
-            if not saved['task'].startswith('mw-') or played['kind'] not in ('none', 'saved') or not plain:
+            if (not saved['task'].startswith('mw-') or played['kind'] not in ('none', 'saved') or not plain
+                    or not file.with_suffix('.npz').exists()):
                 continue
             who = 'unadapted' if played['kind'] == 'none' else f'adapter, {saved.get("cost") or "region"}'
             if played['kind'] == 'saved' and pathlib.Path(played['adapter file']).name != 'final.npz':
@@ -238,6 +242,8 @@ def profile_figure(roots, out, most=4):
         for who, file in sorted(boards[task].items(), key=lambda item: list(colours).index(item[0])):
             saved = np.load(file)
             for row, name in enumerate(('distance', 'speed')):
+                if name not in saved.files:
+                    continue    # a scoreboard from before the speed was saved
                 values = saved[name][:, 1:]
                 axes[row, column].plot(np.arange(1, values.shape[1] + 1), 100 * values.mean(0), color=colours[who], lw=1.2,
                                        label=who if column == 0 and row == 0 else None)
@@ -252,6 +258,46 @@ def profile_figure(roots, out, most=4):
     handles, labels = axes[0, 0].get_legend_handles_labels()
     figure.legend(handles, labels, loc='lower center', bbox_to_anchor=(0.5, 0.96), ncol=3, frameon=False)
     save(figure, out, 'profile')
+
+
+def episode_figure(roots, out, tasks):
+    """By decision of an episode on `tasks`: the reward earned, the share of episodes inside the region, and how far the action was moved.
+
+    One line is the unadapted agent and one each arm, as the mean over the scoreboards of
+    its chosen adapters. How far the action was moved is drawn where the scoreboards
+    saved it (scoreboard.py saves it since the cost-only adapter was tried).
+    """
+    searches, baselines = read(roots)
+    figure, axes = plt.subplots(3, len(tasks), figsize=(1.9 * len(tasks) + 0.6, 4.4), sharex=True, squeeze=False,
+                                gridspec_kw={'hspace': 0.14, 'wspace': 0.3})
+    names = ('reward', 'cost', 'changed')
+    for column, task in enumerate(tasks):
+        lines = {}
+        usual = baselines.get((task, 'region', 'unadapted'))
+        if usual is not None and pathlib.Path(usual['file']).with_suffix('.npz').exists():
+            lines['unadapted'] = [np.load(pathlib.Path(usual['file']).with_suffix('.npz'))]
+        for one in searches:
+            if one['task'] == task and one['cost'] == 'region' and pathlib.Path(one['board file']).with_suffix('.npz').exists():
+                lines.setdefault(one['arm'], []).append(np.load(pathlib.Path(one['board file']).with_suffix('.npz')))
+        for number, (arm, boards) in enumerate(sorted(lines.items(), key=lambda item: (item[0] != 'unadapted', item[0] != RECIPE, item[0]))):
+            colour = BASE if arm == 'unadapted' else COLOURS.get(arm, plt.cm.tab10(number))
+            for row, name in enumerate(names):
+                held = [board[name][:, 1:].mean(0) for board in boards if name in board.files]
+                if held:
+                    axes[row, column].plot(np.arange(1, len(held[0]) + 1), np.mean(held, 0), color=colour, lw=1.1,
+                                           label=arm if row == 0 else None)
+        axes[0, column].set_title(short(task))
+        axes[2, column].set_xlabel('decision')
+        for row in range(3):
+            axes[row, column].grid(True)
+    axes[0, 0].set_ylabel('reward\nof a decision')
+    axes[1, 0].set_ylabel('share of episodes\ninside the region')
+    axes[2, 0].set_ylabel('most an action\nnumber is moved')
+    shown = {}
+    for column in range(len(tasks)):
+        shown.update(zip(*reversed(axes[0, column].get_legend_handles_labels())))
+    figure.legend(shown.values(), shown.keys(), loc='lower center', bbox_to_anchor=(0.5, 0.94), ncol=min(4, len(shown)), frameon=False)
+    save(figure, out, 'episode')
 
 
 def dial_figure(rows, out):
@@ -324,6 +370,7 @@ def main():
     parser.add_argument('--rows', type=pathlib.Path, help='the rows mw_table.py --json wrote')
     parser.add_argument('--out', type=pathlib.Path, default=pathlib.Path('.'))
     parser.add_argument('--boards', type=pathlib.Path, help='the rows mw_boards.py --json wrote')
+    parser.add_argument('--episode', help='tasks for episode.pdf, with commas between them')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     if args.boards:
@@ -338,6 +385,8 @@ def main():
         progress_figure(args.roots, args.out)
         promise_figure(args.roots, args.out)
         profile_figure(args.roots, args.out)
+        if args.episode:
+            episode_figure(args.roots, args.out, args.episode.split(','))
 
 
 if __name__ == '__main__':

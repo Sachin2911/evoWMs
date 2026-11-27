@@ -98,10 +98,10 @@ def read(roots):
                 if played.get('strength', 1.0) != 1.0 or played.get('without') or played.get('predictor'):
                     continue    # a dial, a knock-out or a transfer: not the adapter as its search left it
                 parts = pathlib.Path(played['adapter file']).parts
-                boards['/'.join(parts[-3:-1])] = saved
+                boards['/'.join(parts[-3:-1])] = {**saved, 'file': str(file)}
                 continue
             name = 'unadapted' if played['kind'] == 'none' else f'steering x {played.get("scale", 1):g}'
-            baselines[(saved['task'], saved.get('cost') or 'region', name)] = saved
+            baselines[(saved['task'], saved.get('cost') or 'region', name)] = {**saved, 'file': str(file)}
     counted = set()
     for root in roots:
         for file in sorted(root.rglob('final.json')):
@@ -116,7 +116,7 @@ def read(roots):
             searches.append({'task': final['task'], 'cost': final['settings'].get('cost') or 'region',
                              'arm': arm_of(final['settings']), 'seed': final['settings']['seed'],
                              'limit': final['settings']['limit'], 'steps': final['simulator steps'],
-                             'board': board['summary'], 'where': str(file.parent)})
+                             'board': board['summary'], 'board file': board['file'], 'where': str(file.parent)})
     return searches, baselines
 
 
