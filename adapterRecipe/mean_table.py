@@ -96,15 +96,24 @@ def mean_of(files, predictor='mean'):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--runs', required=True, help='a run folder with one sub-folder per finished search')
-    parser.add_argument('--task-name', required=True, help='the task whose searches are averaged, as in PointGoal2')
+    parser.add_argument('--runs', help='a run folder with one sub-folder per finished search')
+    parser.add_argument('--task-name', help='the task whose searches are averaged, as in PointGoal2')
+    parser.add_argument('--files', nargs='+',
+                        help='in place of --runs and --task-name: the adapter files to average, which may come from different tasks. '
+                             'The mean is then given the first file\'s predictor, to be played with another '
+                             '(scoreboard.py --kind saved --predictor)')
     parser.add_argument('--out', required=True, help='the adapter file to write')
     parser.add_argument('--predictor', default='mean', choices=('mean', 'first'),
                         help='the cost predictor and sizes the mean adapter is given: the mean of the searches\', or the first search\'s')
     parser.add_argument('--checkpoint', help='not used; on_task.sh hands one to every script')
     args = parser.parse_args()
 
-    files = searches_of(args.runs, args.task_name)
+    if args.files:
+        files, args.predictor, args.task_name = [pathlib.Path(file) for file in args.files], 'first', 'several tasks'
+    elif args.runs and args.task_name:
+        files = searches_of(args.runs, args.task_name)
+    else:
+        parser.error('give --runs and --task-name, or --files')
     if len(files) < 2:
         raise SystemExit(f'mean_table.py: {len(files)} searches of {args.task_name} with a final.json in {args.runs}; a mean needs at least 2')
     mean, apart = mean_of(files, args.predictor)

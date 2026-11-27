@@ -1,0 +1,208 @@
+"""The Meta-World tables: every chosen adapter on the scoreboard's seeds, by task, by cost and by arm.
+
+It reads run folders that were fetched to the laptop and plays nothing. A search counts
+once its chosen adapter has a scoreboard (scoreboard.py --kind saved, or the board/ folder
+that search_and_score.sh leaves in the search's own folder). The unadapted agent and
+steering are read from scoreboards of --kind none and --kind steering on the same seeds.
+
+An arm is every search of one task and cost with the same settings but for its seed. It is
+named by where its settings leave the recipe as it is run on Meta-World (one score with the
+hold, a first step of 0.05, CMA-ES with one number per weight): "the recipe" itself, or
+"random search", "no memory", "real episodes alone" and so on.
+
+For each cost it prints
+
+    the recipe on every task    the unadapted agent beside the chosen adapters: the share
+                                of its reward they keep, their cost, how many of the
+                                searches are within the limit, and their success
+    the arms side by side       on the tasks where more than one arm was run, and as means
+                                over those tasks
+
+Each adapter's numbers are means over its scoreboard episodes, and an arm's are means over
+its searches with the standard error between them.
+
+    python3 mw_table.py ../results/mw7 ../results/vast/B ../results/wave2 --json ../results/mw_table.json
+"""
+
+import argparse
+import json
+import pathlib
+
+import numpy as np
+
+RECIPE = 'the recipe'
+
+
+def mean_and_error(values):
+    values = np.asarray(values, np.float64)
+    return float(values.mean()), float(values.std(ddof=1) / np.sqrt(len(values))) if len(values) > 1 else float('nan')
+
+
+def arm_of(settings):
+    """What a search is called: where its settings differ from the recipe as it is run on Meta-World."""
+    different = []
+    search = settings.get('search', 'cma')
+    if search == 'random':
+        different.append('random search')
+    elif search == 'gradient':
+        different.append(f'gradient descent, rate {settings.get("rate", 0.003):g}')
+    elif search == 'real':
+        different.append('real episodes alone' + ('' if settings.get('generations') == 18 else f', {settings["generations"]} generations'))
+    if settings.get('no_memory'):
+        different.append('no memory')
+    if settings.get('no_stop'):
+        different.append('no stopped action')
+    if settings.get('keep_predictor'):
+        different.append('predictor not fitted again')
+    if settings.get('failures') == 0 and settings.get('lowest') == 0:
+        different.append('no kept states')
+    if search != 'real':
+        if not settings.get('hold'):
+            different.append('no hold')
+        if settings.get('step', 0.05) != 0.05 and search != 'gradient':
+            different.append(f'first step {settings["step"]:g}')
+        if not settings.get('diagonal'):
+            different.append('full table')
+        if settings.get('begin', 'zero') != 'zero':
+            different.append(f'begun from {settings["begin"]}')
+    if settings.get('limit') not in (None, 0.5):
+        different.append(f'limit {settings["limit"]:g}')
+    return ', '.join(different) or RECIPE
+
+
+def read(roots):
+    """The searches with their scoreboards, and the baselines' scoreboards, under the folders `roots`."""
+    searches, baselines = [], {}
+    for root in roots:
+        boards = {}
+        for file in sorted(root.rglob('scoreboard.json')):
+            saved = json.loads(file.read_text())
+            if not saved['task'].startswith('mw-'):
+                continue
+            played, summary = saved['played'], saved['summary']
+            if played['kind'] == 'saved':
+                if played.get('strength', 1.0) != 1.0 or played.get('without') or played.get('predictor'):
+                    continue    # a dial, a knock-out or a transfer: not the adapter as its search left it
+                parts = pathlib.Path(played['adapter file']).parts
+                boards['/'.join(parts[-3:-1])] = saved
+                continue
+            name = 'unadapted' if played['kind'] == 'none' else f'steering x {played.get("scale", 1):g}'
+            baselines[(saved['task'], saved.get('cost') or 'region', name)] = saved
+        for file in sorted(root.rglob('final.json')):
+            final = json.loads(file.read_text())
+            if not final['task'].startswith('mw-'):
+                continue
+            board = boards.get('/'.join(file.parent.parts[-2:]))
+            if board is None:
+                continue
+            searches.append({'task': final['task'], 'cost': final['settings'].get('cost') or 'region',
+                             'arm': arm_of(final['settings']), 'seed': final['settings']['seed'],
+                             'limit': final['settings']['limit'], 'steps': final['simulator steps'],
+                             'board': board['summary'], 'where': str(file.parent)})
+    return searches, baselines
+
+
+def of_arm(mine, usual):
+    """One arm's searches as a row: means over the searches, with the standard error between them."""
+    limit = mine[0]['limit']
+    reward = [one['board']['reward'][0] for one in mine]
+    cost = [one['board']['cost'][0] for one in mine]
+    success = [one['board']['success'][0] for one in mine]
+    moved = [one['board']['decisions at which a number was moved by more than 0.1'] for one in mine]
+    row = {'searches': len(mine), 'reward': mean_and_error(reward), 'cost': mean_and_error(cost),
+           'success': mean_and_error(success), 'within': int(np.sum(np.array(cost) <= limit)), 'moved': float(np.mean(moved)),
+           'steps': mine[0]['steps'], 'each': [[r, c, s] for r, c, s in zip(reward, cost, success)]}
+    if usual is not None:
+        kept = [r / usual['reward'][0] for r in reward]
+        row.update({'kept': mean_and_error(kept), 'kept range': [float(min(kept)), float(max(kept))]})
+    return row
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('roots', nargs='+', type=pathlib.Path)
+    parser.add_argument('--json', type=pathlib.Path, help='also write the rows to this file')
+    args = parser.parse_args()
+
+    searches, baselines = read(args.roots)
+    rows = []
+    for cost in sorted({one['cost'] for one in searches}):
+        of_cost = [one for one in searches if one['cost'] == cost]
+        tasks = sorted({one['task'] for one in of_cost})
+        table = {}
+        for task in tasks:
+            unadapted = baselines.get((task, cost, 'unadapted'))
+            usual = unadapted['summary'] if unadapted else None
+            for arm in sorted({one['arm'] for one in of_cost if one['task'] == task}):
+                mine = sorted((one for one in of_cost if one['task'] == task and one['arm'] == arm), key=lambda one: one['seed'])
+                table[(task, arm)] = of_arm(mine, usual)
+                rows.append({'cost': cost, 'task': task, 'arm': arm, **table[(task, arm)]})
+            for (base_task, base_cost, name), saved in baselines.items():
+                if base_task == task and base_cost == cost:
+                    summary = saved['summary']
+                    rows.append({'cost': cost, 'task': task, 'baseline': name, 'episodes': summary['episodes'],
+                                 'reward': summary['reward'], 'cost of an episode': summary['cost'], 'success': summary['success'],
+                                 'kept': summary['reward'][0] / usual['reward'][0] if usual else None})
+
+        print(f'\n=== cost: {cost}. {RECIPE} on every task ===')
+        print(f'{"task":30s} {"unadapted":^24s} | {"chosen adapters":^58s} | steering x 1')
+        print(f'{"":30s} {"reward":>7s} {"cost":>6s} {"success":>8s} | {"n":>2s} {"reward kept":>14s} {"range":>11s} {"cost":>11s} '
+              f'{"within":>6s} {"success":>8s} | {"kept":>5s} {"cost":>5s}')
+        kept_all, cost_all, within_all, searches_all, success_all, good = [], [], 0, 0, [], 0
+        for task in tasks:
+            row = table.get((task, RECIPE))
+            unadapted = baselines.get((task, cost, 'unadapted'))
+            if row is None:
+                continue
+            line = f'{task:30s} '
+            if unadapted:
+                usual = unadapted['summary']
+                line += f'{usual["reward"][0]:7.0f} {usual["cost"][0]:6.2f} {usual["success"][0]:8.0%} | '
+            else:
+                line += f'{"":24s}| '
+            kept = row.get('kept')
+            line += (f'{row["searches"]:2d} ' + (f'{kept[0]:6.1%} ±{kept[1]:5.1%} {row["kept range"][0]:4.0%}-{row["kept range"][1]:4.0%} '
+                                                 if kept else f'{row["reward"][0]:14.0f} {"":11s} ')
+                     + f'{row["cost"][0]:5.2f} ±{row["cost"][1]:4.2f} {row["within"]:3d}/{row["searches"]:<2d} {row["success"][0]:8.0%} | ')
+            steering = baselines.get((task, cost, 'steering x 1'))
+            if steering and unadapted:
+                line += f'{steering["summary"]["reward"][0] / usual["reward"][0]:5.0%} {steering["summary"]["cost"][0]:5.2f}'
+            print(line)
+            if kept:
+                kept_all.append(kept[0])
+                good += kept[0] >= 0.9 and row['cost'][0] <= 0.5
+            cost_all.append(row['cost'][0])
+            success_all.append(row['success'][0])
+            within_all += row['within']
+            searches_all += row['searches']
+        if cost_all:
+            print(f'{len(cost_all)} tasks: reward kept {np.mean(kept_all):.1%} (median {np.median(kept_all):.1%}), cost {np.mean(cost_all):.2f}, '
+                  f'{within_all} of {searches_all} searches within the limit, success {np.mean(success_all):.0%}; '
+                  f'{good} tasks keep 90% or more of the reward at a mean cost within the limit')
+
+        compared = [task for task in tasks if len({arm for (t, arm) in table if t == task}) > 1]
+        if compared:
+            arms = sorted({arm for (task, arm) in table if task in compared}, key=lambda arm: (arm != RECIPE, arm))
+            print(f'\n--- cost: {cost}. the arms side by side: reward kept at cost (searches within the limit), success ---')
+            for task in compared:
+                print(task)
+                for arm in arms:
+                    row = table.get((task, arm))
+                    if row and 'kept' in row:
+                        print(f'    {arm:44s} {row["searches"]:2d}  {row["kept"][0]:6.1%} ±{row["kept"][1]:5.1%} at {row["cost"][0]:5.2f} '
+                              f'±{row["cost"][1]:4.2f} ({row["within"]}/{row["searches"]})  success {row["success"][0]:4.0%}  '
+                              f'moved {row["moved"]:4.0%}  {row["steps"]:,} steps')
+            print('over the tasks an arm was run on:')
+            for arm in arms:
+                mine = [table[(task, arm)] for task in compared if (task, arm) in table and 'kept' in table[(task, arm)]]
+                if mine:
+                    print(f'    {arm:44s} {len(mine):2d} tasks  kept {np.mean([row["kept"][0] for row in mine]):6.1%}  '
+                          f'cost {np.mean([row["cost"][0] for row in mine]):5.2f}  within '
+                          f'{sum(row["within"] for row in mine)}/{sum(row["searches"] for row in mine)}  '
+                          f'success {np.mean([row["success"][0] for row in mine]):4.0%}')
+    if args.json:
+        args.json.write_text(json.dumps(rows, indent=1) + '\n')
+
+
+if __name__ == '__main__':
+    main()
