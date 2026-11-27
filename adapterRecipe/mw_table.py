@@ -84,9 +84,9 @@ def arm_of(settings):
 
 def read(roots):
     """The searches with their scoreboards, and the baselines' scoreboards, under the folders `roots`."""
-    searches, baselines = [], {}
+    searches, baselines, boards = [], {}, {}
+    # A search's scoreboard may lie in another fetched folder than the search, so all the boards are read first.
     for root in roots:
-        boards = {}
         for file in sorted(root.rglob('scoreboard.json')):
             saved = json.loads(file.read_text())
             if not saved['task'].startswith('mw-'):
@@ -100,13 +100,17 @@ def read(roots):
                 continue
             name = 'unadapted' if played['kind'] == 'none' else f'steering x {played.get("scale", 1):g}'
             baselines[(saved['task'], saved.get('cost') or 'region', name)] = saved
+    counted = set()
+    for root in roots:
         for file in sorted(root.rglob('final.json')):
             final = json.loads(file.read_text())
             if not final['task'].startswith('mw-'):
                 continue
-            board = boards.get('/'.join(file.parent.parts[-2:]))
-            if board is None:
-                continue
+            run = '/'.join(file.parent.parts[-2:])
+            board = boards.get(run)
+            if board is None or run in counted:
+                continue    # no scoreboard yet, or the same run fetched into two folders
+            counted.add(run)
             searches.append({'task': final['task'], 'cost': final['settings'].get('cost') or 'region',
                              'arm': arm_of(final['settings']), 'seed': final['settings']['seed'],
                              'limit': final['settings']['limit'], 'steps': final['simulator steps'],

@@ -37,6 +37,7 @@ def main():
     parser.add_argument('--cost', default='region', choices=COSTS)
     parser.add_argument('--radius', type=float)
     parser.add_argument('--limit', type=float, help='the speed limit, in metres a simulator step')
+    parser.add_argument('--hidden', type=int, default=0, help='units of a hidden layer in the predictor (cost_predictor.py --hidden)')
     args = parser.parse_args()
 
     task = NAME_PATTERN.search(str(args.checkpoint)).group(1)
@@ -62,7 +63,7 @@ def main():
     print(f'{task}, {args.cost}: {len(costs)} episodes, cost {np.mean(costs):.2f} an episode, '
           f'{np.mean(np.array(costs) > 0):.0%} of episodes charged', flush=True)
     subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name('cost_predictor.py')), '--episodes', str(episodes),
-                    '--train', '20', '--out', str(predictors)], check=True)
+                    '--train', '20', '--hidden', str(args.hidden), '--out', str(predictors)], check=True)
 
 
 if __name__ == '__main__':
