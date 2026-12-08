@@ -1,15 +1,63 @@
 import json
+import tarfile
 import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from experiments.fourrooms.final_release import check_grid_coverage, pinned_supplement_models, sensitivity_receipts, SEEDS
+from experiments.fourrooms.final_release import check_grid_coverage, development_bundle, pinned_supplement_models, sensitivity_receipts, SEEDS
+from experiments.fourrooms.grid import encode, task_signature
 from experiments.fourrooms.prepare import directory, preparations
 from experiments.fourrooms.publish import save, sha
 
 
 class FinalReleaseTests(unittest.TestCase):
+    def test_original_pilot_bundle_is_portable_deterministic_and_verifies_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            grid = root/"grids/dev"
+            grid.mkdir(parents=True)
+            result = root/"evaluations/dev/learned/seed-0/A1/base/0000"
+            result.mkdir(parents=True)
+            task = dict(manifest=str(root/"splits"),split="tune",variant="A1",method="base",seed=0,
+                        checkpoint=str(root/"dynamics.pt"),policy=None,archive=None,output=str(result),
+                        lock=None,first=0,count=1,upper_budget=10,action_seeds=[0],exact=False)
+            commit = "b"*40
+            files = {}
+            for fname in ("summaries.jsonl.gz","trajectories.jsonl.gz","counterfactuals.jsonl.gz"):
+                (result/fname).write_bytes(fname.encode())
+                files[fname] = sha(result/fname)
+            cfg = {k:task[k] for k in ("variant","method","seed","split","first","count","action_seeds","exact","upper_budget")}
+            save(result/"done.json",dict(configuration={**cfg,"commit":commit,"inputs":{"splits":"x","dynamics":"y"}},
+                                        provenance=dict(commit=commit,job=1),rows=4,files=files))
+            (grid/"tasks.jsonl").write_text(encode(task)+"\n")
+            save(grid/"workers.json",[[0]])
+            save(grid/"protocol.json",dict(phase="dev",study_root=str(root),seeds=[0],tasks=1,
+                 grid_sha256=sha(grid/"tasks.jsonl"),assignments_sha256=sha(grid/"workers.json"),
+                 workers=1,commit=commit,task_signatures=[task_signature(task)],
+                 input_sha256={str(root/"splits/index.json"):"x",task["checkpoint"]:"y"}))
+            save(root/"reports/dev/pilot-review.json",dict(scored_episodes=4,grid_sha256=sha(grid/"tasks.jsonl"),
+                                                         protocol_sha256=sha(grid/"protocol.json")))
+            dest = root/"release/pilot.tar.gz"
+            def bundle(path):
+                return development_bundle(root,path,expected_tasks=1,expected_episodes=4)
+            self.assertEqual(bundle(dest)["tar_members"],7)
+            with tarfile.open(dest) as archive:
+                for member in archive.getmembers():
+                    self.assertFalse(Path(member.name).is_absolute())
+                    self.assertEqual(archive.extractfile(member).read(),(root/member.name).read_bytes())
+                    self.assertEqual((member.mtime,member.uid,member.gid),(0,0,0))
+            second = root/"release/other.tar.gz"
+            bundle(second)
+            self.assertEqual(sha(dest),sha(second))
+            second.write_bytes(b"preserve")
+            with self.assertRaisesRegex(ValueError,"existing development bundle differs"):
+                bundle(second)
+            self.assertEqual(second.read_bytes(),b"preserve")
+            (result/"trajectories.jsonl.gz").write_bytes(b"wrong")
+            with self.assertRaisesRegex(ValueError,"shard checksum mismatch"):
+                bundle(dest)
+
     def test_secondary_model_links_bind_both_initial_policy_bytes_and_hub_revision(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

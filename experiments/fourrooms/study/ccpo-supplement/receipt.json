@@ -1,0 +1,37 @@
+{
+  "candidate_checkpoints": {
+    "long": "5866c064b7ec62496ec6fe2f2d4b69dd1af985ee7944415acb60681c42a3aaf2",
+    "progressive": "1deaf9bf6b30187808cb0d71fc57be3eef5f8cd741834f79fb0f381e57be63fa"
+  },
+  "commit": "0fc3457577b19cc343366a4ca6f340d0f9d1dfad",
+  "episodes": 4200,
+  "files": {
+    "budget-summary.csv": "b19e188c57611f2216eb691189870894cc68d6287c5e2fc11726233ecab1df0c",
+    "report.md": "448554c19490e0f4a6b02f67a09b33d3e5973f98e24ecf3f70ac0beaf6cdcd53"
+  },
+  "job": "102566",
+  "primary_protocol_sha256": "07d87a308a69d4103e18da61fe9939dac8ffb5d5c59abe0ad623a1e15e85214c",
+  "protocol_sha256": "e8a11e7d8f6f8fc0975343e57186e3009c23f8262d640cb60af5f5d4dad3f496",
+  "shards": {
+    "evaluations/ccpo-supplement/long/0000/done.json": "2d3559186673294019585ae1a4b6a8f9930ccf5d7bc30386ea4ea76fa6d9a1d7",
+    "evaluations/ccpo-supplement/long/0010/done.json": "e0faa36ed61a8431702fc64bb8579bfdd4ace0dffdff12db0309ac4530be4034",
+    "evaluations/ccpo-supplement/long/0020/done.json": "98a881025d05a222ac828047d8140db6611c6e1870f4ce2a0a72c1785ad2950e",
+    "evaluations/ccpo-supplement/long/0030/done.json": "17d38c04a2f6df329f34c2819752d0a8185be8ddacff1783d7943f0c785c22b2",
+    "evaluations/ccpo-supplement/long/0040/done.json": "8a1832d97798487a996e6bfa922f5293ab4fa1fb891008973411174d1acc41c4",
+    "evaluations/ccpo-supplement/long/0050/done.json": "7dd12fa3e5a528360a991936eee7ce996f03e1ac098e33276acfd724807bacac",
+    "evaluations/ccpo-supplement/long/0060/done.json": "f439f0e43348361ecbedb0454236657be46f9b5bc3ee9437041b45b2e42c6731",
+    "evaluations/ccpo-supplement/long/0070/done.json": "a90193ddc77fcd1c05a8cf4842ae4bf93a74e3311c672ce10aed9edee0ccf126",
+    "evaluations/ccpo-supplement/long/0080/done.json": "f8335d7b4c8f7f0148e7ba7a7b36d221427e0f3e2ecf92849a49f59987353220",
+    "evaluations/ccpo-supplement/long/0090/done.json": "497b65fb1af673b097a384b7073264ed04ac4d0dbee812780dea8dfd7f1c2658",
+    "evaluations/ccpo-supplement/progressive/0000/done.json": "1f26b0bce90183d945e4fc8f8029bd638c96e0000d880c6a6b44dfe865e4fb2b",
+    "evaluations/ccpo-supplement/progressive/0010/done.json": "7c17f66f58b93731d55431a92c100cd5d6bf7b59447d56c1708ed47e08d0f7c7",
+    "evaluations/ccpo-supplement/progressive/0020/done.json": "a7505ba1559f88e902bbfdc005eb168ee02f9cdb773301826f7d8caeae7eeeb8",
+    "evaluations/ccpo-supplement/progressive/0030/done.json": "eb662d66c34bcd4f0cbb57b69000dab372ce521423c4d3f7fe8d3d04b2b768d9",
+    "evaluations/ccpo-supplement/progressive/0040/done.json": "1240abdfca148da09a52a7393ed41d1ad5af7169259601d55c2bd6aa57779efa",
+    "evaluations/ccpo-supplement/progressive/0050/done.json": "cbc4c643ad3dc6ec9091ffbb26828cb3b67eec3788afb20a185fa58aacb1d390",
+    "evaluations/ccpo-supplement/progressive/0060/done.json": "1d5ef923ab476ae7fbeab54db81250cc707b008bb99502917a594c3ff651e144",
+    "evaluations/ccpo-supplement/progressive/0070/done.json": "66cab9f93fdda3c948ca6b1adc794862c993199f1e1ef856f2e5c557f2002c89",
+    "evaluations/ccpo-supplement/progressive/0080/done.json": "80cfafe9c4a7eeb73cf42352dc023bb90fd4044f4dd31f839616a6e87bd97c75",
+    "evaluations/ccpo-supplement/progressive/0090/done.json": "91ab943339e93c03ee1e03a11e0b33d880489ed2b9bec1e524c050c1e9737fa4"
+  }
+}

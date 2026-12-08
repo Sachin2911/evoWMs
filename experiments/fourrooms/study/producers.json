@@ -1,0 +1,23 @@
+{
+  "study_root": "/datasets/smohan/fourrooms/a-dec08",
+  "splits": {"job":102303,"commit":"bfaee5effb18b9be4e22c91e2393db4b0a534956"},
+  "design": {"job":102325,"commit":"a1b9bff24aa9a2cb70c71c03a81f5822127cb3b2"},
+  "packing": {"job":102324,"commit":"a1b9bff24aa9a2cb70c71c03a81f5822127cb3b2"},
+  "protocol": {"job":102508,"commit":"0fc3457577b19cc343366a4ca6f340d0f9d1dfad"},
+  "environment": {"job":102508,"commit":"0fc3457577b19cc343366a4ca6f340d0f9d1dfad"},
+  "pilot": {"job":102441,"commit":"5b12e30861bde253198ce0c977a6c7cd558c03f7"},
+  "adjudication": {"job":102508,"commit":"0fc3457577b19cc343366a4ca6f340d0f9d1dfad","path":"reports/dev/pilot-adjudication.json"},
+  "gallery:dev": {"job":102442,"commit":"5b12e30861bde253198ce0c977a6c7cd558c03f7"},
+  "gallery": {"job":102571,"commit":"deea871148df4dc39ceddc11eee4cb4449ef7bc1"},
+  "analysis": {"job":102587,"commit":"deea871148df4dc39ceddc11eee4cb4449ef7bc1"},
+  "timing": {"job":102584,"commit":"0fc3457577b19cc343366a4ca6f340d0f9d1dfad"},
+  "paper_report": {"job":102601,"commit":"deea871148df4dc39ceddc11eee4cb4449ef7bc1"},
+  "arrays": {
+    "primary_evaluation": [102509,102567],
+    "secondary_evaluation": [102510],
+    "secondary_reduction": [102566],
+    "timing": [102511,102568],
+    "raw_trajectory_audit": [102572,102585]
+  },
+  "recovery": "Three primary workers and three analysis workers could not read locked inputs on mscluster141. The timing wave also encountered shared directory visibility errors. The unfinished tasks completed on retry at the same commits. Completed score shards were validated and reused."
+}

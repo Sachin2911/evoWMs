@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
+import tarfile
+import tempfile
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
@@ -35,6 +40,88 @@ def read(path):
 def origin(record):
     return {"commit": record["commit"], "job": record["job"],
             **({"task":record["task"]} if record.get("task") is not None else {})}
+
+
+def development_bundle(root, dest, *, expected_tasks=148, expected_episodes=6336):
+    """Archive the signed original pilot grid and its scored bytes with portable member paths."""
+    grid = root/"grids"/"dev"
+    sealed = {f:(grid/f).read_bytes() for f in ("protocol.json","tasks.jsonl","workers.json")}
+    lock = json.loads(sealed["protocol.json"])
+    pilot = read(root/"reports/dev/pilot-review.json")
+    tasks = [json.loads(line) for line in sealed["tasks.jsonl"].splitlines()]
+    workers = json.loads(sealed["workers.json"])
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    if (lock["phase"]!="dev" or lock["study_root"]!=str(root) or lock["seeds"]!=[0]
+            or len(tasks)!=expected_tasks or lock["tasks"]!=len(tasks)
+            or lock["grid_sha256"]!=digest(sealed["tasks.jsonl"]) or lock["grid_sha256"]!=pilot["grid_sha256"]
+            or pilot["protocol_sha256"]!=digest(sealed["protocol.json"])
+            or lock["assignments_sha256"]!=digest(sealed["workers.json"]) or len(workers)!=lock["workers"]
+            or sorted(i for group in workers for i in group)!=list(range(len(tasks)))
+            or sorted(task_signature(t) for t in tasks)!=lock["task_signatures"]
+            or len({t["output"] for t in tasks})!=len(tasks) or pilot["scored_episodes"]!=expected_episodes):
+        raise ValueError("development grid differs from original audited pilot")
+
+    def add_member(archive,name,stream,size):
+        info = tarfile.TarInfo(str(safe_path(name)))
+        info.size = size
+        info.mode = 0o644
+        archive.addfile(info,stream)
+
+    class CheckedReader:
+        def __init__(self, stream):
+            self.stream = stream
+            self.digest = hashlib.sha256()
+        def read(self,n):
+            chunk = self.stream.read(n)
+            self.digest.update(chunk)
+            return chunk
+
+    episodes = 0
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent) as tmp:
+        with gzip.GzipFile(fileobj=tmp,filename="",mode="wb",mtime=0,compresslevel=1) as compressed:
+            with tarfile.open(fileobj=compressed,mode="w|",format=tarfile.PAX_FORMAT) as archive:
+                for name,data in sorted(sealed.items()):
+                    add_member(archive,f"grids/dev/{name}",io.BytesIO(data),len(data))
+                for t in sorted(tasks,key=lambda t:t["output"]):
+                    rel = Path(t["output"]).relative_to(root)
+                    if rel.parts[:2]!=("evaluations","dev") or t["split"]!="tune" or t["seed"]!=0:
+                        raise ValueError("unexpected development task path, split or seed")
+                    done_key = str(rel/"done.json")
+                    raw = source(root,done_key).read_bytes()
+                    done = json.loads(raw)
+                    cfg = done["configuration"]
+                    fields = ("variant","method","seed","split","first","count","action_seeds","exact","upper_budget")
+                    inputs = {"splits":lock["input_sha256"][str(Path(t["manifest"])/"index.json")]}
+                    for role,field in (("dynamics","checkpoint"),("archive","archive"),("policy","policy")):
+                        if t[field]:
+                            inputs[role] = lock["input_sha256"][t[field]]
+                    conditions = 4 if t["variant"]=="A1" else t["upper_budget"]//2+1
+                    count = t["count"]*conditions*len(t["action_seeds"])
+                    if (set(done["files"])!=set(RESULT_FILES[1:]) or done["rows"]!=count
+                            or done["provenance"]["commit"]!=lock["commit"] or not done["provenance"]["job"]
+                            or cfg["commit"]!=lock["commit"] or cfg["inputs"]!=inputs
+                            or any(cfg[k]!=t[k] for k in fields)):
+                        raise ValueError(f"development shard receipt differs from signed task: {rel}")
+                    episodes += count
+                    add_member(archive,done_key,io.BytesIO(raw),len(raw))
+                    for filename,expected in sorted(done["files"].items()):
+                        name = str(rel/filename)
+                        with source(root,name).open("rb") as stream:
+                            checked = CheckedReader(stream)
+                            add_member(archive,name,checked,os.fstat(stream.fileno()).st_size)
+                            if checked.digest.hexdigest()!=expected or stream.read(1):
+                                raise ValueError(f"development shard checksum mismatch: {name}")
+        if episodes!=expected_episodes:
+            raise ValueError("development bundle differs from audited episode denominator")
+        tmp.flush()
+        try:
+            os.link(tmp.name,dest)
+        except FileExistsError:
+            if sha(tmp.name)!=sha(dest):
+                raise ValueError("existing development bundle differs from verified inputs")
+    return dict(scored_episodes=episodes,development_tasks=len(tasks),
+                tar_members=3+len(tasks)*len(RESULT_FILES),grid_sha256=lock["grid_sha256"])
 
 
 def check_grid_coverage(root, tasks, failed):
@@ -297,6 +384,9 @@ def stage(args):
         add("dataset",root/"environment"/name,parents["environment"])
     for name in ("pilot-review.json","pilot-review.md","pilot-curves.csv"):
         add("dataset",root/"reports"/"dev"/name,parents["pilot"])
+    pilot_bundle = release/"development-trajectories.tar.gz"
+    bundle_info = development_bundle(root,pilot_bundle)
+    add("dataset",pilot_bundle,here,**bundle_info)
     adjudication = source(root,jobs["adjudication"]["path"])
     if lock["input_sha256"].get(str(adjudication)) != sha(adjudication):
         raise ValueError("development adjudication is absent from held-out lock")
@@ -395,6 +485,10 @@ python -m experiments.fourrooms.paper_report --root {root} --analysis-dir fourro
 
 The held-out lock references the original worker root and frozen SHA. The receipt
 verifier accepts any cache location and checks each artifact against SHA-256.
+The original development pilot bundle at `hub/final/development-trajectories.tar.gz`
+contains 6,336 episodes in 148 shards. Extract it into an empty directory.
+Member paths are relative to the study root. The original protocol, tasks,
+assignments and shard receipts retain their exact recorded bytes.
 """)
     add("dataset",restore,here)
     probe_case = load_cases(root/"splits","tune","A1")[0].as_dict()
@@ -411,6 +505,7 @@ verifier accepts any cache location and checks each artifact against SHA-256.
                 "Statistical analysis":summary,
                 "Report input inventory":str((args.analysis_dir.resolve()/"report-inputs.json").relative_to(root)),
                 "Development adjudication":str(adjudication.relative_to(root)),
+                "Original development grid and 6,336 scored episodes (tar.gz)":str(pilot_bundle.relative_to(root)),
                 "CCPO sensitivity selection":"ccpo-sensitivity/selection.md",
                 "Verified sensitivity model revision":"hub/ccpo-sensitivity/model-verified.json",
                 "Verified sensitivity evidence revision":"hub/ccpo-sensitivity/dataset-verified.json",
@@ -427,7 +522,7 @@ verifier accepts any cache location and checks each artifact against SHA-256.
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("operation",choices=("stage","upload","verify"))
+    p.add_argument("operation",choices=("stage","upload","verify","development-bundle"))
     p.add_argument("--root",type=Path,default=Path("/datasets/smohan/fourrooms/a-dec08"))
     p.add_argument("--project",default="fourrooms-safety")
     p.add_argument("--packing",type=Path)
@@ -435,7 +530,12 @@ def main():
     p.add_argument("--gallery-dir",type=Path,nargs="+")
     p.add_argument("--producers",type=Path)
     args = p.parse_args()
+    args.root = args.root.resolve()
     release = args.root/"hub"/"final"
+    if args.operation=="development-bundle":
+        output = release/"development-trajectories.tar.gz"
+        print(json.dumps({**development_bundle(args.root,output),"sha256":sha(output)}),flush=True)
+        return
     if args.operation=="stage":
         if any(getattr(args,opt) is None for opt in ("packing","analysis_dir","gallery_dir","producers")):
             p.error("staging requires --packing --analysis-dir --gallery-dir --producers")

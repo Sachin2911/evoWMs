@@ -1,0 +1,25 @@
+{
+  "seed": 0,
+  "variant": "A1",
+  "proposal": 16,
+  "method": "evolution",
+  "training_case_count": 256,
+  "sha256": "eb5d62d596c4185f263d0b6a3084611431a60677dfe16869fe916d6fbae5e8c4",
+  "preparation": {
+    "manifest": "/datasets/smohan/fourrooms/a-dec08/splits",
+    "output": "/datasets/smohan/fourrooms/a-dec08/preparations/learned/seed-9/A2/random-K1",
+    "checkpoint": "/datasets/smohan/fourrooms/a-dec08/models/seed-9/dynamics.pt",
+    "variant": "A2",
+    "method": "random",
+    "seed": "9",
+    "upper_budget": "10",
+    "k": "1",
+    "exact": "False",
+    "edges": "None",
+    "proposals": "256",
+    "inputs": {
+      "manifest": "5018cf66ff0f48dc86bdeb2b7ebbf9815ce115dda83643ef42ea44c224bcd53e",
+      "dynamics": "763efa99547c0e564be33fcae1fd6b1b10be64a627ca60c2ffecacdf39a54265"
+    }
+  }
+}

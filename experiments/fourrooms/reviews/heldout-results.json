@@ -1,0 +1,11 @@
+{
+  "analysis_commit":"deea871148df4dc39ceddc11eee4cb4449ef7bc1",
+  "primary":{"scorer":102509,"retry":102567,"completed_workers":78,"raw_audit":102572,"audit_retry":102585,"groups":67,"reducer":102587,"audited_episodes":384000},
+  "secondary":{"scorer":102510,"reducer":102566,"audited_episodes":4200},
+  "timing":{"scorer":102511,"retry":102568,"reducer":102584,"completed_workers":40},
+  "gallery":{"job":102571,"case_clips":54,"paired_videos":19,"visual_check":"Held-out A1 geometry 04f98d286c923a18 reversed routes under the two single bans. The observed and imagined paths agreed for the four-member evolved archive. A2 geometry 014c4a02360668d0 reached the goal after 21 actions with 9 units of exposure at budget 10."},
+  "narrative_job":102601,
+  "independent_review":"Recorder reviewer checked paired differences, seed-level signs, opposite masks, abort and overrun rates, the one-member ablation, the isolated timing CSVs and all 14 supplemental CCPO rows.",
+  "findings":["K4 evolution minus matched random on A1 was -10.4 pp at 16, +0.3 pp at 64 and +6.4 pp at 256 proposals. Seven of ten seed differences at 256 were positive. Replanning and cloning achieved 100% paired success.","The evolved K4 archive saved decision time versus replanning in 9/10 A1 and 10/10 A2 replicates, with median measured break-even at 23,243 and 12,877.5 deployments among those with a positive saving. No retraining-cost comparison was run.","At B=7 the longer-trained secondary seed-zero CCPO policy incurred mean exposure 5.863 and exceeded its individual budget on 121/300 trials. Scope is one training seed."],
+  "disposition":"Substantive results independently checked. Private archive verification has its own machine-readable receipts."
+}
