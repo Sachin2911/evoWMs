@@ -12,6 +12,49 @@ from experiments.fourrooms.world import Case, sample_geometry
 
 
 class PublicationTests(unittest.TestCase):
+    def test_pinned_secondary_metrics_recomputed_from_step_records(self):
+        from experiments.fourrooms.analysis import write_csv
+        from experiments.fourrooms.publish import save, sha, verify_supplement_release
+        from experiments.fourrooms.supplement import BUDGETS,CANDIDATES
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "ccpo-supplement"
+            main = root/"grids/test/protocol.json"
+            save(main,{})
+            lock = root/"grids"/name/"protocol.json"
+            save(lock,dict(primary_protocol_sha256=sha(main),episodes=4200))
+            out = root/"reports"/name
+            save(out/"receipt.json",dict(protocol_sha256=sha(lock),episodes=4200))
+            articles,metrics = [],[]
+            for candidate in CANDIDATES:
+                for first in range(0,100,10):
+                    path=f"evaluations/{name}/{candidate}/{first:04d}/trajectories.jsonl.gz"
+                    articles.append(dict(path=path,study=name,schedule=candidate,first=first,count=10,seed=0))
+                for b in BUDGETS:
+                    metrics.append(dict(candidate=candidate,training_seed=0,budget=b,layouts=100,action_repeats=3,
+                                        episodes=300,goal_rate=0.,safe_goal_rate=0.,mean_return=0.,mean_exposure=0.,
+                                        overrun_rate=0.,mean_positive_overrun=None))
+            table = out/"budget-summary.csv"
+            write_csv(table,metrics)
+            def traces(path):
+                first=int(path.parent.name)
+                for i in range(first,first+10):
+                    for b in BUDGETS:
+                        for a in (0,1,2):
+                            yield dict(key=dict(geometry=str(i),action_seed=a,budget=b,method="ccpo",split="test",
+                                           variant="A2",seed=0,exact=False),walls=[[False]*3]*3,start=[1,1,0],
+                                       goal=[2,2],steps=[],horizon=100,rule={"budget":b},termination="abstained",
+                                       first_violation=None,safe_arrival=False,**{"return":0.})
+            cases=[SimpleNamespace(geometry=SimpleNamespace(id=str(i))) for i in range(100)]
+            with patch("experiments.fourrooms.analysis.read_rows",side_effect=traces),patch(
+                    "experiments.fourrooms.publish.load_cases",return_value=cases):
+                result=verify_supplement_release({"files":articles},root)
+                self.assertEqual(result,{"episodes":4200,"budget_rows":14,"training_seeds":[0]})
+                metrics[0]["overrun_rate"]=1.
+                write_csv(table,metrics)
+                with self.assertRaisesRegex(ValueError,"metric differs"):
+                    verify_supplement_release({"files":articles},root)
+
     def test_nested_downloads_resume_and_clean_after_verification(self):
         import hashlib
         import json
@@ -137,7 +180,16 @@ class PublicationTests(unittest.TestCase):
                 writer.writerow(["A1","replan","","",False,"paired","safe",1,1])
                 for metric,value in (("safe",1),("cost",0),("violation",0),("reward",stats["reward"])):
                     writer.writerow(["A2","replan","","",False,"0",metric,value,1])
-            index = dict(files=[dict(path="metrics.csv"),dict(path="trajectories.jsonl.gz")])
+            diagnostic = "evaluations/ccpo-supplement/long/0000/trajectories.jsonl.gz"
+            alt = folder/diagnostic
+            alt.parent.mkdir(parents=True)
+            # Same episode IDs are allowed in the separately signed seed-zero study.
+            alt.write_bytes((folder/"trajectories.jsonl.gz").read_bytes())
+            index = dict(files=[dict(path="metrics.csv"),dict(path="trajectories.jsonl.gz"),
+                                dict(path=diagnostic,study="ccpo-supplement")])
             result = verify_result_release(index,folder)
             self.assertEqual((result["scored_traces"],result["primary_metrics"]), (3,5))
             self.assertEqual(set(result["replayed"]), {"A1","A2"})
+            index["files"][-1].pop("study")
+            with self.assertRaisesRegex(ValueError,"signed study"):
+                verify_result_release(index,folder)

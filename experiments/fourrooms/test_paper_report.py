@@ -38,11 +38,21 @@ class PaperReportTests(unittest.TestCase):
             qual = js("models/seed-0/qualification/qualification.json",
                       dict(seed=0,qualified=True,navigated=100,event_matches_both_routes=100,total=100,checkpoint_sha256="q"))
             js("models/seed-0/fit.json",dict(seed=0,checkpoint_sha256="q",train_transitions=20))
-            sel=js("ccpo-sensitivity/selection.json",
-                   dict(chosen="original",competence_supported=False,budget_adaptation_supported=False))
+            candidates=[dict(candidate=n,checkpoint_sha256=n,upper_budget=2,curves=[
+                dict(condition=0,mean_cost=.5),dict(condition=2,goals=96,n=96)]) for n in ("long","progressive")]
+            sel=js("ccpo-sensitivity/selection.json",dict(chosen="original",competence_supported=False,
+                   budget_adaptation_supported=False,candidates=candidates))
             taskfile=js("grids/test/tasks.jsonl",dict(policy=None))
-            js("grids/test/protocol.json",dict(phase="test",grid_sha256=file_digest(taskfile),seeds=[0],
+            lock=js("grids/test/protocol.json",dict(phase="test",grid_sha256=file_digest(taskfile),seeds=[0],
                 qualification_failed=[],input_sha256={str(p):file_digest(p) for p in (qual,sel)}))
+            extra=js("grids/ccpo-supplement/protocol.json",{"schema":"secondary"})
+            extra_csv=root/"reports/ccpo-supplement/budget-summary.csv"
+            csvfile(extra_csv,[dict(candidate=n,training_seed=0,budget=b,episodes=300,goal_rate=1,safe_goal_rate=.5,
+                    mean_return=.45,mean_exposure=2,overrun_rate=.5,mean_positive_overrun=1)
+                    for n in ("long","progressive") for b in (0,1,2)])
+            js("reports/ccpo-supplement/receipt.json",dict(files={extra_csv.name:file_digest(extra_csv)},
+               protocol_sha256=file_digest(extra),primary_protocol_sha256=file_digest(lock),
+               candidate_checkpoints={n:n for n in ("long","progressive")}))
             raw = []
             for b in (0,1,2):
                 for metric,value in dict(safe=0,reached=0,reward=0,cost=.5,violation=.5).items():
@@ -61,6 +71,7 @@ class PaperReportTests(unittest.TestCase):
             text = result.read_text()
             self.assertIn("met the mean exposure budget at 2 of 3 thresholds",text)
             self.assertIn("| CCPO | 3 | 0.000 | 0 | — |",text)
+            self.assertIn("Secondary A2 diagnostic with one training seed",text)
             self.assertEqual(json.loads((folder/"report-inputs.json").read_text())["output_sha256"],file_digest(result))
             sel.write_text(sel.read_text()+" ")
             with self.assertRaisesRegex(ValueError,"changed after locking"):

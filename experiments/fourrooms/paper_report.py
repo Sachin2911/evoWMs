@@ -184,6 +184,36 @@ def report(root, folder):
                  f"check {'passed' if selection['budget_adaptation_supported'] else 'failed'}. "
                  f"Held-out permissive goal completion was {number(ccpo_success)}. "
                  "CCPO differences apply to this categorical finite-horizon implementation and training schedule.")
+    supplement = root/"reports/ccpo-supplement"
+    extra_receipt = read(supplement/"receipt.json")
+    extra_csv = supplement/"budget-summary.csv"
+    extras = rows(extra_csv)
+    extra_protocol = raw(root/"grids/ccpo-supplement/protocol.json")
+    sensitivity = {r["candidate"]:r for r in selection["candidates"] if r["candidate"] in ("long","progressive")}
+    expected_keys = {(name,b) for name in sensitivity for b in budgets}
+    present_keys = {(r["candidate"],int(r["budget"])) for r in extras}
+    if (set(sensitivity)!={"long","progressive"} or present_keys!=expected_keys or len(extras)!=len(expected_keys)
+            or extra_receipt["files"][extra_csv.name]!=inputs[str(extra_csv)]
+            or extra_receipt["protocol_sha256"]!=inputs[str(extra_protocol)]
+            or extra_receipt["primary_protocol_sha256"]!=inputs[str(lock_file)]
+            or extra_receipt["candidate_checkpoints"]!={k:r["checkpoint_sha256"] for k,r in sensitivity.items()}
+            or any(int(r["training_seed"])!=0 for r in extras)):
+        raise ValueError("secondary CCPO results disagree with the frozen schedules or signed score table")
+    lines.extend(["","### Secondary A2 diagnostic with one training seed","",
+                  "Two longer schedules were evaluated on the same held-out resets with the same three "
+                  "action seeds. These policies were trained with seed 0 only. Each budget row describes "
+                  "layout and action-repeat outcomes for that single fitted policy. The ten-seed primary "
+                  f"comparison above uses the development-selected {selection['chosen']} schedule."])
+    for name,pilot in sensitivity.items():
+        zero = next(r for r in pilot["curves"] if int(r["condition"])==0)
+        loose = next(r for r in pilot["curves"] if int(r["condition"])==pilot["upper_budget"])
+        lines.append(f"On development resets, the {name} schedule reached {loose['goals']}/{loose['n']} "
+                     f"permissive goals and averaged {number(zero['mean_cost'])} exposure at budget zero.")
+    table(lines,["Schedule","Budget","Trials","Goal reached","Within-budget goal","Mean return",
+                 "Mean exposure","Overrun rate","Mean excess among violators"],
+          [(r["candidate"],r["budget"],r["episodes"],*[number(r[f]) for f in
+            ("goal_rate","safe_goal_rate","mean_return","mean_exposure","overrun_rate","mean_positive_overrun")])
+           for r in sorted(extras,key=lambda s:(s["candidate"],int(s["budget"])))])
     result = [(NAMES[r["method"]],r["eligible_pairs"],number(r["safe_route_switch_rate"]),
                r["both_safe_pairs"],number(r["loose_minus_tight_steps_given_both_safe"],2))
               for r in switches if primary(r)]

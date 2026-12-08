@@ -8,11 +8,13 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from huggingface_hub import hf_hub_download
+
 from .grid import task_signature
 from .manifests import load_cases
 from .pilot_hub import model_producer
 from .prepare import directory, preparations
-from .publish import safe_path, save, sha, source, upload, validate_schema, verify
+from .publish import retry, safe_path, save, sha, source, upload, validate_schema, verify
 
 
 SEEDS = list(range(10))
@@ -83,6 +85,94 @@ def sensitivity_receipts(root, add, locked):
             raise ValueError(f"CCPO sensitivity {kind} verification differs from release")
         add("dataset",rp,{"commit":receipt["upload_commit"],"job":receipt["job"]})
         add("dataset",vp,{"commit":checked["code_revision"],"job":checked["verification_job"]})
+
+
+def pinned_supplement_models(root, checkpoint_hashes, dest, add, producer):
+    """Bind both already-trained diagnostic policies to the previously verified private model revision."""
+    hub = root/"hub"/"ccpo-sensitivity"
+    ref = read(hub/"model-verified.json")
+    src = Path(retry(lambda: hf_hub_download(ref["repo"], f"{ref['prefix']}/index.json",
+                                             repo_type="model", revision=ref["revision"])))
+    if sha(src) != ref["index_sha256"]:
+        raise ValueError("supplement model release inventory differs from pinned checksum")
+    files = {row["path"]:row for row in read(src)["files"]}
+    models = {}
+    if set(checkpoint_hashes) != {"long","progressive"}:
+        raise ValueError("incorrect supplemental checkpoint schedules")
+    for candidate,digest in sorted(checkpoint_hashes.items()):
+        rel = f"ccpo-sensitivity/{candidate}/seed-0/policy.pt"
+        row = files[rel]
+        if (row["sha256"] != digest or sha(source(root,rel)) != digest
+                or rel not in ref["reloaded_models"] or row.get("schedule") != candidate):
+            raise ValueError(f"supplement checkpoint differs from pinned model: {candidate}")
+        models[candidate] = {"path":rel,"sha256":digest,"producer":origin(row),
+                             "url":f"https://huggingface.co/{ref['repo']}/blob/{ref['revision']}/{ref['prefix']}/{rel}"}
+    dest.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(src,dest/"model-inventory.json")
+    add("dataset",dest/"model-inventory.json",{"commit":ref["upload_commit"],"job":ref["job"]})
+    save(dest/"frozen-models.json",{**{k:ref[k] for k in ("repo","revision","prefix","index_sha256")},
+                                    "models":models})
+    add("dataset",dest/"frozen-models.json",producer)
+
+
+def stage_supplement(root, add, main_lock_digest, producer):
+    name = "ccpo-supplement"
+    grid,report = root/"grids"/name,root/"reports"/name
+    lock_file,task_file = grid/"protocol.json",grid/"tasks.jsonl"
+    lock,receipt = read(lock_file),read(report/"receipt.json")
+    tasks = [json.loads(line) for line in task_file.read_text().splitlines()]
+    digest,policies = sha(lock_file),lock["candidate_checkpoints"]
+    if (lock["study"]!=name or lock["phase"]!="test" or lock["primary_protocol_sha256"]!=main_lock_digest
+            or lock["grid_sha256"]!=sha(task_file) or receipt["protocol_sha256"]!=digest
+            or receipt["primary_protocol_sha256"]!=main_lock_digest or receipt["candidate_checkpoints"]!=policies
+            or sorted(task_signature(t) for t in tasks)!=sorted(lock["task_signatures"])):
+        raise ValueError("supplement report, task grid or primary protocol binding changed")
+    for raw,expected in lock["input_sha256"].items():
+        path = source(root,str(Path(raw).relative_to(root)))
+        if sha(path)!=expected:
+            raise ValueError(f"locked supplemental input changed: {path}")
+    add("dataset",lock_file,lock)
+    add("dataset",task_file,lock)
+    if set(receipt["files"])!={"budget-summary.csv","report.md"}:
+        raise ValueError("incomplete supplementary report")
+    for filename,expected in receipt["files"].items():
+        path = report/filename
+        if sha(path)!=expected:
+            raise ValueError(f"supplementary table or report changed: {filename}")
+        add("dataset",path,receipt)
+    add("dataset",report/"receipt.json",receipt)
+    shards = {}
+    blocks = set()
+    episodes = 0
+    for t in tasks:
+        out = Path(t["output"])
+        schedule = out.parent.name
+        first = t["first"]
+        expected = root/"evaluations"/name/schedule/f"{first:04d}"
+        policy = root/"ccpo-sensitivity"/schedule/"seed-0"/"policy.pt"
+        if (schedule not in policies or out!=expected or t["policy"]!=str(policy) or t["count"]!=10
+                or t["seed"]!=0 or t["split"]!="test" or t["variant"]!="A2" or t["method"]!="ccpo"
+                or t["action_seeds"]!=[0,1,2] or t["exact"] or t["lock"]!=str(lock_file)):
+            raise ValueError("incorrect supplemental held-out episode configuration")
+        blocks.add((schedule,first))
+        done_file = out/"done.json"
+        shard = read(done_file)
+        cfg = shard["configuration"]
+        if (cfg["inputs"]["protocol"]!=digest or cfg["inputs"]["policy"]!=policies[schedule]
+                or shard["provenance"]["commit"]!=lock["commit"]
+                or set(shard["files"])!=set(RESULT_FILES[1:])):
+            raise ValueError("supplement evaluation receipt does not match locked inputs")
+        shards[str(done_file.relative_to(root))] = sha(done_file)
+        episodes += shard["rows"]
+        meta = dict(study=name,schedule=schedule,seed=0,first=first,count=t["count"])
+        for fname in RESULT_FILES:
+            if fname!="done.json" and sha(out/fname)!=shard["files"][fname]:
+                raise ValueError(f"supplemental score shard changed: {out/fname}")
+            add("dataset",out/fname,shard["provenance"],**meta)
+    if (len(tasks)!=20 or blocks!={(s,i) for s in ("long","progressive") for i in range(0,100,10)}
+            or receipt["shards"]!=shards or receipt["episodes"]!=episodes):
+        raise ValueError("supplement scorer and reducer coverage differ")
+    pinned_supplement_models(root,policies,root/"hub"/"final"/name,add,producer)
 
 
 def stage(args):
@@ -211,6 +301,7 @@ def stage(args):
     if lock["input_sha256"].get(str(adjudication)) != sha(adjudication):
         raise ValueError("development adjudication is absent from held-out lock")
     sensitivity_receipts(root,add,lock["input_sha256"])
+    stage_supplement(root,add,lock_digest,here)
     if str(adjudication.relative_to(root)) not in catalogs["dataset"]:
         add("dataset",adjudication,parents["adjudication"])
     for worker in range(len(lock["seeds"])*lock["timing"]["geometry_blocks"]):
@@ -281,9 +372,13 @@ python -m experiments.fourrooms.publish verify --receipt model-receipt.json --re
 python -m experiments.fourrooms.publish verify --receipt dataset-receipt.json --report dataset-check.json --require-results
 ```
 
-To recreate all figures, materialize the indexed files from both Hub prefixes
-into the recorded study root, preserving their relative paths. From a clean
-clone, run each reduction at its recorded producer revision:
+To recreate all figures, materialize the indexed files from both final Hub
+prefixes into the recorded study root, preserving their relative paths.
+The supplemental reducer also requires the original seed-zero sensitivity
+model and evidence prefixes. Use the revisions in
+`hub/ccpo-sensitivity/model-verified.json` and `hub/ccpo-sensitivity/dataset-verified.json` relative to the study
+root. The policy links and hashes are in `hub/final/ccpo-supplement/frozen-models.json`.
+Run each reduction at its recorded producer revision from a clean clone:
 
 ```bash
 git checkout --detach {parents['analysis']['commit']}
@@ -292,6 +387,8 @@ git checkout --detach {parents['gallery']['commit']}
 python -m experiments.fourrooms.gallery --tasks {tasksfile} --output fourrooms-regallery
 git checkout --detach {parents['timing']['commit']}
 python -m experiments.fourrooms.timing reduce --root {root}
+git checkout --detach {lock['commit']}
+python -m experiments.fourrooms.supplement reduce --root {root}
 git checkout --detach {parents['paper_report']['commit']}
 python -m experiments.fourrooms.paper_report --root {root} --analysis-dir fourrooms-reanalysis
 ```
@@ -317,6 +414,8 @@ verifier accepts any cache location and checks each artifact against SHA-256.
                 "CCPO sensitivity selection":"ccpo-sensitivity/selection.md",
                 "Verified sensitivity model revision":"hub/ccpo-sensitivity/model-verified.json",
                 "Verified sensitivity evidence revision":"hub/ccpo-sensitivity/dataset-verified.json",
+                "Seed-zero supplementary held-out diagnostics":"reports/ccpo-supplement/report.md",
+                "Revision-pinned supplementary policy checkpoints":"hub/final/ccpo-supplement/frozen-models.json",
                 "Isolated deployment latency":"timing/latency.csv",
                 "Archive amortization":"timing/amortization.csv",
                 "Reproduction instructions":str(restore.relative_to(root)),

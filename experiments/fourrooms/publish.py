@@ -326,7 +326,13 @@ def verify_result_release(index, folder):
     episodes = 0
     replayed = {}
     for row in index["files"]:
-        if Path(row["path"]).name != "trajectories.jsonl.gz":
+        path = Path(row["path"])
+        if path.name != "trajectories.jsonl.gz":
+            continue
+        secondary = path.parts[:2] == ("evaluations","ccpo-supplement")
+        if secondary != (row.get("study")=="ccpo-supplement"):
+            raise ValueError("released trace location differs from its signed study")
+        if secondary:
             continue
         paired = {}
         totals = defaultdict(lambda:[0.,0])
@@ -411,6 +417,64 @@ def verify_result_release(index, folder):
         raise ValueError("primary metrics missing from released table")
     return {"replayed":replayed,"primary_metrics":len(sums),"scored_traces":episodes}
 
+
+def verify_supplement_release(index, folder):
+    """Re-score every secondary held-out step trace from its private-release bytes."""
+    from .analysis import read_rows, recompute
+    from .supplement import BUDGETS, CANDIDATES, budget_summary
+    name = "ccpo-supplement"
+    lock_path = folder/"grids"/name/"protocol.json"
+    lock = json.loads(lock_path.read_text())
+    report_dir = folder/"reports"/name
+    receipt = json.loads((report_dir/"receipt.json").read_text())
+    if (receipt["protocol_sha256"]!=sha(lock_path) or
+            lock["primary_protocol_sha256"]!=sha(folder/"grids"/"test"/"protocol.json")):
+        raise ValueError("released supplemental and primary protocols disagree")
+    cases = load_cases(folder/"splits","test","A2")
+    scores = {candidate:[] for candidate in CANDIDATES}
+    blocks = set()
+    for row in index["files"]:
+        path = Path(row["path"])
+        if path.name!="trajectories.jsonl.gz" or row.get("study")!=name:
+            continue
+        candidate,first = row["schedule"],row["first"]
+        expected_path = Path("evaluations")/name/candidate/f"{first:04d}"/path.name
+        if (path!=expected_path or candidate not in scores or row["seed"]!=0 or row["count"]!=10
+                or (candidate,first) in blocks):
+            raise ValueError("released supplement trace differs from its scored block")
+        blocks.add((candidate,first))
+        expected = {(c.geometry.id,b,a) for c in cases[first:first+10]
+                    for b in BUDGETS for a in (0,1,2)}
+        for trace in read_rows(folder/path):
+            key = trace["key"]
+            ident = key["geometry"],key["budget"],key["action_seed"]
+            if (ident not in expected or key["variant"]!="A2" or key["split"]!="test" or key["method"]!="ccpo"
+                    or key["seed"]!=0 or key["exact"] or trace["rule"]!={"budget":key["budget"]}):
+                raise ValueError("unregistered supplemental episode")
+            expected.remove(ident)
+            scores[candidate].append({**recompute(trace),"key":key})
+        if expected:
+            raise ValueError("incomplete released supplemental block")
+    if blocks!={(c,i) for c in CANDIDATES for i in range(0,100,10)}:
+        raise ValueError("missing released supplemental scores")
+    metrics = [r for candidate in CANDIDATES for r in budget_summary(candidate,scores[candidate])]
+    with (report_dir/"budget-summary.csv").open() as stream:
+        declared = list(csv.DictReader(stream))
+    if len(metrics)!=len(declared):
+        raise ValueError("incomplete released supplemental table")
+    for observed,stored in zip(metrics,declared):
+        if stored.keys()!=observed.keys():
+            raise ValueError("supplemental table fields differ")
+        for field,value in observed.items():
+            same = (stored[field]==value if isinstance(value,str) else stored[field]=="" if value is None
+                    else np.isclose(float(stored[field]),value,rtol=0,atol=1e-10))
+            if not same:
+                raise ValueError(f"released supplemental metric differs: {field}")
+    episodes = sum(len(rows) for rows in scores.values())
+    if episodes!=receipt["episodes"] or episodes!=lock["episodes"]:
+        raise ValueError("supplemental episode count differs from sealed design")
+    return {"episodes":episodes,"budget_rows":len(metrics),"training_seeds":[0]}
+
 @contextmanager
 def verification_cache(parent, ref):
     if parent is None:
@@ -479,6 +543,7 @@ def verify(receipt, report, cache_parent=None, *, require_results=False):
                   "code_revision":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()}
         if require_results:
             result["results_audit"] = verify_result_release(index,checked)
+            result["supplement_audit"] = verify_supplement_release(index,checked)
         save(report,result)
         return result
 

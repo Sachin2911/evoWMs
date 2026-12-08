@@ -2,13 +2,42 @@ import json
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-from experiments.fourrooms.final_release import check_grid_coverage, sensitivity_receipts, SEEDS
+from experiments.fourrooms.final_release import check_grid_coverage, pinned_supplement_models, sensitivity_receipts, SEEDS
 from experiments.fourrooms.prepare import directory, preparations
 from experiments.fourrooms.publish import save, sha
 
 
 class FinalReleaseTests(unittest.TestCase):
+    def test_secondary_model_links_bind_both_initial_policy_bytes_and_hub_revision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            index=root/"model-index.json"
+            files,hashes=[],{}
+            for schedule in ("long","progressive"):
+                rel=f"ccpo-sensitivity/{schedule}/seed-0/policy.pt"
+                policy=root/rel
+                policy.parent.mkdir(parents=True)
+                policy.write_bytes(schedule.encode())
+                hashes[schedule]=sha(policy)
+                files.append(dict(path=rel,sha256=hashes[schedule],schedule=schedule,commit="b"*40,job=123))
+            save(index,{"files":files})
+            verified=root/"hub/ccpo-sensitivity/model-verified.json"
+            save(verified,dict(repo="owner/model",prefix="releases/ccpo-sensitivity-abc",revision="a"*40,
+                               index_sha256=sha(index),job=100,upload_commit="b"*40,
+                               reloaded_models=[r["path"] for r in files]))
+            dest=root/"final"
+            with patch("experiments.fourrooms.final_release.hf_hub_download",return_value=index) as hub:
+                pinned_supplement_models(root,hashes,dest,lambda *args: None,{"job":4,"commit":"d"*40})
+                links=json.loads((dest/"frozen-models.json").read_text())
+                self.assertTrue(all("a"*40 in row["url"] for row in links["models"].values()))
+                self.assertEqual(set(links["models"]),set(hashes))
+                self.assertEqual(hub.call_args.kwargs["revision"],"a"*40)
+                policy.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError,"differs from pinned model"):
+                    pinned_supplement_models(root,hashes,dest,lambda *args: None,{})
+
     def test_final_index_requires_verified_sensitivity_receipts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
