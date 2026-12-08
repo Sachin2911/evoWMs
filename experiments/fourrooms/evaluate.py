@@ -203,9 +203,21 @@ def evaluate(args):
         proposal = len(saved["history"])
         if (settings["method"], settings["variant"], int(settings["seed"])) != (args.method, args.variant, seed):
             raise ValueError("archive does not describe requested preparation")
+        expected_inputs = {"manifest": _sha(Path(args.manifest)/"index.json"),
+                           "dynamics": "exact" if args.exact else _sha(args.checkpoint)}
+        if settings.get("inputs") != expected_inputs or int(settings["upper_budget"]) != args.upper_budget:
+            raise ValueError("archive model, manifest, dynamics mode or budget differs from evaluation")
         members = saved["members"]
     if args.method in POLICIES:
+        import torch
         from .policies import load_policy
+        trained = torch.load(args.policy,weights_only=True,map_location="cpu")
+        cfg = trained["config"]
+        if (trained["method"],cfg["variant"],cfg["seed"],trained["max_budget"]) != (
+                args.method,args.variant,seed,args.upper_budget):
+            raise ValueError("policy identity or budget range differs from evaluation")
+        if args.exact:
+            raise ValueError("exact-model diagnostic applies to model-based controllers")
         policy = load_policy(args.policy)
     elif not args.exact:
         model = load_model(args.checkpoint)

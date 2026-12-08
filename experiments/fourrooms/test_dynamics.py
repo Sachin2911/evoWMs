@@ -2,6 +2,7 @@
 
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import torch
@@ -47,6 +48,23 @@ class DynamicsTests(unittest.TestCase):
             model = load_model(path)
             from experiments.fourrooms.dynamics import decode_features
             self.assertEqual(model.choices, net(decode_features()).argmax(1).tolist())
+
+    def test_resume_after_early_stop_keeps_selected_checkpoint(self):
+        from experiments.fourrooms.dynamics import fit
+        train = self.case
+        rows = list(self.geometry.walls)
+        rows[1] = "##......#"
+        tune = Case(2, Geometry(tuple(rows)), train.start, train.goal)
+        counts = torch.zeros((48, 4), dtype=torch.int64)
+        for code in range(48):
+            counts[code, code % 4] += 1
+        with tempfile.TemporaryDirectory() as folder, patch(
+            "experiments.fourrooms.dynamics.collect", return_value=(counts, 4)
+        ) as collect:
+            original = fit([train], [tune], 3, folder, epochs=5, patience=0)
+            restored = fit([train], [tune], 3, folder, epochs=5, patience=0)
+            self.assertEqual(original, restored)
+            self.assertEqual(collect.call_count, 2)
 
     def test_horizon_binding_weighted_detour(self):
         weights = [0.] * 16

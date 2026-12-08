@@ -6,6 +6,7 @@ The even thresholds are the entire set of training and E-step conditions.
 """
 import argparse
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -89,6 +90,17 @@ def _save_progress(args, block, actor, optimizers, extra, rng):
     })
 
 
+def input_identity(args):
+    def digest(path):
+        with Path(path).open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    names = ["index.json", f"train-{args.variant}.jsonl"]
+    if args.method == "bc":
+        names.append(f"tune-{args.variant}.jsonl")
+    return {"manifest_files": {n: digest(args.manifest/n) for n in names},
+            "teacher_model": digest(args.dynamics) if args.method == "bc" else None}
+
+
 def _config(args):
     return {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
 
@@ -112,15 +124,20 @@ def train_bc(args, actor, train, tune, common, device):
     model = load_model(args.dynamics)
     # Cache labels on durable storage so resumed training does not charge a second teacher.
     path = args.out / "teacher.npz"
+    identity = {"inputs": args.input_hashes, "seed": args.seed, "variant": args.variant,
+                "max_budget": args.max_budget, "schema": SCHEMA, "off_path_train_tune": [2, 1]}
     if not path.exists():
         samples = teachers(train, model, args.variant, args.max_budget, args.seed)
         validation = teachers(tune, model, args.variant, args.max_budget, args.seed + 1, extras=1)
         with (args.out / "teacher.tmp").open("wb") as f:
             np.savez_compressed(f, x=samples[0], c=samples[1], y=samples[2],
                                 vx=validation[0], vc=validation[1], vy=validation[2],
+                                identity=json.dumps(identity),
                                 counters=json.dumps({"train": samples[3], "tune": validation[3]}))
         os.replace(args.out / "teacher.tmp", path)
     with np.load(path) as data:
+        if "identity" not in data or json.loads(str(data["identity"])) != identity:
+            raise ValueError("stale BC teacher cache: input data, teacher or configuration changed")
         x, c, y, vx, vc, vy = (tensor(data[k], device) for k in ("x","c","y","vx","vc","vy"))
         costs = json.loads(str(data["counters"]))
     optim = torch.optim.Adam(actor.parameters(), lr=.001)
@@ -157,10 +174,12 @@ def collect(cases, actor, budgets, rng, episodes_per_budget, iteration, curricul
     completed = {}
     for budget in budgets:
         ctx = condition((0, 0), budget, actor.max_budget)
-        successes = costs = 0
+        successes = costs = nominal_successes = nominal_episodes = 0
+        total_return = 0.
         for _ in range(episodes_per_budget):
             case = cases[rng.integers(len(cases))]
             sim = Simulator(case, budget=budget)
+            near_goal_reset = False
             try:
                 if iteration < curriculum_rounds and rng.random() < .7:
                     # Helps the sparse-reward actor encounter goals early. All starts
@@ -173,6 +192,7 @@ def collect(cases, actor, budgets, rng, episodes_per_budget, iteration, curricul
                     if cells:
                         x, y = cells[rng.integers(len(cells))]
                         sim.reset((x, y, int(rng.integers(4))))
+                        near_goal_reset = True
                 trajectory = []
                 while not sim.done:
                     state = observation(case, sim.pose, sim.steps, sim.exposure)
@@ -187,10 +207,15 @@ def collect(cases, actor, budgets, rng, episodes_per_budget, iteration, curricul
                     future_cost += cost
                     rows.append((state, ctx, a, ret, future_cost, past_cost, budget))
                 successes += int(sim.reached)
+                total_return += ret
+                nominal_episodes += int(not near_goal_reset)
+                nominal_successes += int(not near_goal_reset and sim.reached)
                 costs += sim.exposure
             finally:
                 sim.close()
-        completed[budget] = {"episodes": episodes_per_budget, "goal_count": successes, "sum_cost": costs}
+        completed[budget] = {"episodes": episodes_per_budget, "goal_count": successes, "sum_cost": costs,
+                            "sum_return": total_return, "manifest_reset_episodes": nominal_episodes,
+                            "manifest_reset_goals": nominal_successes}
     return [np.asarray(column) for column in zip(*rows)], completed
 
 
@@ -298,6 +323,7 @@ def main():
            args.episodes_per_budget, args.dual_samples) < 1:
         parser.error("training schedule values must be positive")
     conditions(args.variant, args.max_budget)
+    args.input_hashes = input_identity(args)
     torch.manual_seed(args.seed)
     args.out.mkdir(parents=True, exist_ok=True)
     train = load_cases(args.manifest, "train", args.variant)

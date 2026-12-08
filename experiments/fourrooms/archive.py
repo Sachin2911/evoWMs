@@ -61,6 +61,7 @@ def score(weights, cases, graphs, variant, budgets):
 
 
 def build(args):
+    start_time = time.perf_counter()
     cases = load_cases(args.manifest, "train", args.variant)
     from .evaluate import _graph
     model = None if args.exact else load_model(args.checkpoint)
@@ -72,7 +73,7 @@ def build(args):
         "manifest": hashlib.sha256((args.manifest / "index.json").read_bytes()).hexdigest(),
         "dynamics": "exact" if args.exact else hashlib.sha256(args.checkpoint.read_bytes()).hexdigest(),
     }
-    start_time = time.perf_counter()
+    build_seconds = time.perf_counter()-start_time
     prior_time = 0.
     rng = np.random.default_rng(args.seed)
     members, history = [], []
@@ -106,7 +107,7 @@ def build(args):
             members = retain(members, child, args.k, rng)
         history.append(dict(proposal=n, quality=quality(members), calls=calls, occupied=len(members)))
         state = dict(settings=settings, members=members, history=history, calls=calls, build_predictions=build_calls,
-                     seconds=prior_time + time.perf_counter()-start_time, rng=rng.bit_generator.state)
+                     seconds=prior_time + time.perf_counter()-start_time, build_seconds=build_seconds, rng=rng.bit_generator.state)
         if n in (16, 64, 256, args.proposals):
             atomic_json(args.output / f"archive-{n}.json", state)
         atomic_json(progress, state)

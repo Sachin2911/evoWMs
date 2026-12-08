@@ -1,12 +1,14 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
 from experiments.fourrooms.policies import N_STATE, Policy, VersatileCritic, cvi_target, load_policy
-from experiments.fourrooms.train_policy import checkpoint, collect, conditions, teachers
+from experiments.fourrooms.train_policy import checkpoint, collect, conditions, teachers, input_identity, train_bc
 from experiments.fourrooms.world import Case, sample_geometry
 
 
@@ -45,6 +47,22 @@ class PolicyTests(unittest.TestCase):
                 dest = Path(tmp) / "policy.pt"
                 torch.save(checkpoint(actor, {}), dest)
                 torch.testing.assert_close(load_policy(dest)(state, context), actor(state, context))
+
+    def test_teacher_cache_checks_content_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            args = SimpleNamespace(out=folder, manifest=folder, method="bc", seed=0,
+                                   variant="A1", max_budget=2, dynamics=folder/"dynamics.pt")
+            for file in ["index.json", "train-A1.jsonl", "tune-A1.jsonl", "dynamics.pt"]:
+                (folder/file).write_text("initial")
+            first = input_identity(args)
+            args.dynamics.write_text("changed")
+            args.input_hashes = input_identity(args)
+            self.assertNotEqual(first["teacher_model"], args.input_hashes["teacher_model"])
+            np.savez(folder/"teacher.npz", identity='{"inputs": {}}')
+            with patch("experiments.fourrooms.train_policy.load_model"):
+                with self.assertRaisesRegex(ValueError, "stale BC teacher"):
+                    train_bc(args, None, [], [], {}, "cpu")
 
     def test_real_terminal_rollout_has_zero_continuation(self):
         case = Case(19, sample_geometry(19), (2, 2, 0), (3, 2), horizon=1)

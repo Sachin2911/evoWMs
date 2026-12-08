@@ -6,6 +6,8 @@ import hashlib
 import json
 import math
 import os
+import re
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -165,6 +167,20 @@ def _panel(trace, path, step, title, color, first_violation=None):
     return canvas
 
 
+def decoded_frames(path):
+    """Decode all frames with the packaged FFmpeg and inspect the frame-hash table."""
+    import imageio_ffmpeg
+    check = subprocess.run([
+        imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error", "-i", str(path),
+        "-map", "0:v:0", "-vsync", "0", "-f", "framehash", "-",
+    ], capture_output=True, text=True, check=True)
+    size = re.search(r"^#dimensions\s+0:\s*(\d+)x(\d+)", check.stdout, re.MULTILINE)
+    if size is None:
+        raise ValueError(f"missing dimensions in decoded video {path}")
+    n = sum(1 for line in check.stdout.splitlines() if line and not line.startswith("#"))
+    return (int(size[1]), int(size[2])), n
+
+
 def render_trace(trace, directory, *, imagined=None, fps=5):
     """Render one frame per observed step including reset; freeze a shorter forecast."""
     import imageio_ffmpeg
@@ -211,13 +227,8 @@ def render_trace(trace, directory, *, imagined=None, fps=5):
         with Image.open(stage / "episode.png") as still:
             still.load()
             size = still.size
-        decoder = imageio_ffmpeg.read_frames(str(stage / "episode.mp4"), pix_fmt="rgb24")
-        try:
-            metadata = next(decoder)
-            decoded = sum(1 for _ in decoder)
-        finally:
-            decoder.close()
-        if decoded != len(actual) or tuple(metadata["size"]) != size:
+        decoded_size, decoded = decoded_frames(stage / "episode.mp4")
+        if decoded != len(actual) or decoded_size != size:
             raise ValueError("decoded evidence dimensions or duration differ from trace")
 
         names.extend(["episode.png", "episode.mp4"])
