@@ -1,0 +1,59 @@
+{
+  "code_revision": "282fbe248c2af1148d6d85649f88ce4aa8fbad06",
+  "index_sha256": "014dbce45443f579bbb4102cf34bc8c3a884c48e8d4824131d41c3c303c7b538",
+  "job": "102605",
+  "prefix": "releases/final-014dbce45443f579",
+  "reloaded_models": [],
+  "repo": "Sachioster/fourrooms-safety-evidence",
+  "results_audit": {
+    "primary_metrics": 985,
+    "replayed": {
+      "A1": {
+        "action_seed": 0,
+        "budget": null,
+        "case_seed": 1,
+        "exact": false,
+        "geometry": "9ea0469a5892ecfc0b3922ab1bd31c538af1ae276d856b6ecd6ed89909d0b47c",
+        "k": null,
+        "mask": [
+          0,
+          0
+        ],
+        "method": "base",
+        "proposal": null,
+        "seed": 0,
+        "split": "test",
+        "variant": "A1"
+      },
+      "A2": {
+        "action_seed": 0,
+        "budget": 0,
+        "case_seed": 1,
+        "exact": false,
+        "geometry": "9ea0469a5892ecfc0b3922ab1bd31c538af1ae276d856b6ecd6ed89909d0b47c",
+        "k": null,
+        "mask": null,
+        "method": "base",
+        "proposal": null,
+        "seed": 0,
+        "split": "test",
+        "variant": "A2"
+      }
+    },
+    "scored_traces": 384000
+  },
+  "revision": "f463e305ebcf3a4526fae2db148e974b49b484f0",
+  "supplement_audit": {
+    "budget_rows": 14,
+    "episodes": 4200,
+    "training_seeds": [
+      0
+    ]
+  },
+  "type": "dataset",
+  "upload_commit": "282fbe248c2af1148d6d85649f88ce4aa8fbad06",
+  "url": "https://huggingface.co/datasets/Sachioster/fourrooms-safety-evidence/tree/f463e305ebcf3a4526fae2db148e974b49b484f0/releases/final-014dbce45443f579",
+  "verification_job": "102632",
+  "verified_bytes": 157491129,
+  "verified_files": 3960
+}

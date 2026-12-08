@@ -1,0 +1,10 @@
+{
+  "source":"282fbe248c2af1148d6d85649f88ce4aa8fbad06",
+  "suite":{"job":102603,"checks_passed":63},
+  "staging":{"job":102604,"development_episodes":6336,"development_shards":148,"pilot_tar_members":595},
+  "upload_job":102605,
+  "model_verification":{"job":102607,"receipt":"../study/release/model-verified.json","files":660,"reloaded":640,"revision":"8ed90fbf262975a722cb809f55a4a332adcfa5cb"},
+  "evidence_verification":{"job":102632,"receipt":"../study/release/dataset-verified.json","files":3960,"bytes":157491129,"primary_metrics":985,"primary_episodes":384000,"secondary_budget_rows":14,"secondary_episodes":4200,"revision":"f463e305ebcf3a4526fae2db148e974b49b484f0"},
+  "review_scope":"Cross-check both verifier reports against publisher receipts, expected artifact paths and matched scientific denominators. Qualifying checkpoints, conditioned controls, archive milestones, failures, gallery examples, seed-zero sensitivity scope and measured latency all appear in the branch handoff.",
+  "independent_signoff":"Simulation reviewer confirmed the publisher and verifier agree on every reference field, all 640 expected reload paths are present exactly once, and the 985 primary metrics and 14 supplemental rows reconcile with their respective grids. The reviewer also checked the README figures, links and cost interpretation. No outstanding findings."
+}
