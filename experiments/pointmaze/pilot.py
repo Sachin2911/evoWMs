@@ -75,7 +75,8 @@ def lock(root,manifest,model,upper):
     info=provenance()
     protocol=dict(schema=SCHEMA,commit=info["commit"],manifest=str(manifest.resolve()),model=str(model.resolve()),
         manifest_sha256=sha(manifest),index_sha256=sha(manifest.parent/"index.json"),model_sha256=sha(model),upper=upper,deadlines_ms=DEADLINES,
-        case_ids=ids,rules=RULES,methods=METHODS,seed=18453,warmup_decisions=3,
+        case_ids=ids,rules=RULES,methods=METHODS,seed=18453,case_seed_stride=100,
+        controller_seed_rule="same seed across all three interventions of one paired reset",warmup_decisions=3,
         gates={"switch_fraction":1/3,"mpc_completion":.9,"minimum_resets":24,
                "qualification_n":100,"qualification_max_overspend":.05,
                "timing":"same practical deadline across rules; reset and steady-state p95 reported separately; "
@@ -174,6 +175,7 @@ def execute(case,label,upper,method,seed,model=None,witness=None):
     from .routes import pack_routes,track_batch
     from .world import Simulator,inside,signed_clearance
     trace=begins(case,label,upper,method)
+    trace["controller_seed"]=int(seed)
     if witness is None and method.startswith("witness"):
         trace["terminal"]="unavailable"
         trace["summary"]=score(trace)
@@ -282,9 +284,9 @@ def run(root,worker):
             raise ValueError("duplicate witness routes")
         traces=[]
         ledger=[]
-        for j,label in enumerate(RULES):
+        for label in RULES:
             upper=protocol["upper"]
-            seed=protocol["seed"]+worker*100+j
+            seed=protocol["seed"]+worker*protocol["case_seed_stride"]
             witnesses=[execute(case,label,upper,f"witness{i}",seed,witness=routes[i] if i<len(routes) else None)
                        for i in (0,1)]
             traces.extend(witnesses)
@@ -325,6 +327,8 @@ def audit(case,traces,ledger,upper):
     rows={(t["rule"],t["method"]):t for t in traces}
     if set(rows)!=expected or len(rows)!=len(traces):
         raise ValueError("missing or duplicated pilot trial")
+    if len({t["controller_seed"] for t in traces})!=1:
+        raise ValueError("paired interventions changed controller RNG seed")
     for (label,m),t in rows.items():
         reset=begins(case,label,upper,m)
         if any(t[k]!=reset[k] for k in ("case","rule","zone","budget","initial_state","goal","horizon","pair_block","subset")):
@@ -380,9 +384,10 @@ def timing_report(ledger):
         samples={}
         for m in METHODS:
             subset=[s for s in ledger if s["rule"]==label and s["method"]==m]
-            for phase in ("all","first","ongoing","recheck"):
+            for phase in ("all","first","ongoing","recheck","selection"):
                 selected=[s for s in subset if phase=="all" or phase=="first" and s["step"]==0
-                          or phase=="ongoing" and s["step"]>0 or phase=="recheck" and s["step"]>0 and s["checked"]]
+                          or phase=="ongoing" and s["step"]>0 or phase=="recheck" and s["step"]>0 and s["checked"]
+                          or phase=="selection" and (s["step"]==0 or s["checked"])]
                 ms=np.asarray([s["ns"]/1e6 for s in selected])
                 entry=dict(rule=label,method=m,phase=phase,samples=len(ms),
                     cases=len({s["case"] for s in selected}),
@@ -398,9 +403,34 @@ def timing_report(ledger):
             valid.clear()
             continue
         for d in list(valid):
-            if not (samples["library","all"]<=d<samples["mpc","all"] and samples["library","first"]<=d):
+            if not (samples["library","all"]<=d<samples["mpc","all"] and
+                    max(samples["library","selection"],samples["library","first"])<=d):
                 valid.discard(d)
     return stats,sorted(valid)
+
+
+def diagnosis(trace):
+    decisions=trace["decision_steps"]
+    if not decisions:
+        return {}
+    reset=decisions[0]["forecast"]
+    candidates=reset["candidates"]
+    at_least_one=any(c["eligible"] for c in candidates)
+    goals=any(c["predicted_goal"] for c in candidates)
+    outcome=trace["summary"]
+    if outcome["within_budget_goal"]:
+        label="within-budget arrival"
+    elif not at_least_one:
+        label="reset forecasts all exceed allowance or miss goal" if goals else "no reset forecast reaches goal in every model"
+    elif outcome["violated"]:
+        label="actual overrun after feasible reset forecast"
+    elif outcome["terminal"]=="abstained":
+        label="later abstention after feasible reset forecast"
+    else:
+        label="timeout after feasible reset forecast"
+    return dict(reset_feasible=at_least_one,reset_predicted_goal=goals,reason=label,
+                initial_candidates=len(candidates),initial_feasible=sum(c["eligible"] for c in candidates),
+                final_checked_step=max((d["step"] for d in decisions if d["forecast"]["checked"]),default=None))
 
 
 def reduce(root,qualification=None):
@@ -417,7 +447,7 @@ def reduce(root,qualification=None):
     tracesets={}
     cpu=set()
     summary_rows=[]
-    for c in cases:
+    for worker,c in enumerate(cases):
         folder=root/"pilot/cases"/str(c.id)
         receipt=verify_case(folder,seal)
         if receipt["producer"]["commit"]!=protocol["commit"]:
@@ -427,6 +457,8 @@ def reduce(root,qualification=None):
         traces=load_gz(folder/"traces.json.gz")
         timing_rows=load_gz(folder/"timing.json.gz")
         indexed,wins=audit(c,traces,timing_rows,protocol["upper"])
+        if traces[0]["controller_seed"]!=protocol["seed"]+worker*protocol["case_seed_stride"]:
+            raise ValueError("controller seed differs from the pilot seal")
         tracesets[c.id]=folder
         all_timing+=timing_rows
         book.append(dict(case=c.id,subset=c.subset,pair_block=c.pair_block,placement_blocks=c.placement_blocks,
@@ -442,7 +474,7 @@ def reduce(root,qualification=None):
                 decisions=len(decisions),decision_ms=sum(d["decision_ns"] for d in decisions)/1e6,
                 first_action_ms=decisions[0]["decision_ns"]/1e6 if decisions else None,
                 checked=sum(bool(d["forecast"].get("checked",False)) for d in decisions),
-                **s))
+                diagnosis=diagnosis(t),**s))
     if len(cpu)!=1 or None in cpu:
         raise ValueError("matched timing workers require comparable identified CPU models")
     for subset in ["all",*sorted({c.subset for c in cases})]:
@@ -478,8 +510,9 @@ def reduce(root,qualification=None):
         deadline=bool(deadlines),natural_model=qualifies)
     out=root/"pilot/report"
     out.mkdir(parents=True,exist_ok=True)
-    media=gallery(out,book,tracesets)
-    result=dict(schema=SCHEMA,protocol_sha256=seal,producer=provenance(),cases=len(cases),
+    reducer=provenance()
+    media=gallery(out,book,tracesets,reducer)
+    result=dict(schema=SCHEMA,protocol_sha256=seal,producer=reducer,cases=len(cases),
         upper=protocol["upper"],segments=sorted(segments),case_receipts=case_signatures,
         qualification={"sha256":sha(qualification),"natural_predicted_feasible":n,"natural_false_safe":k},
         timing_cpu=cpu.pop(),practical_deadlines=deadlines,gate=gates,
@@ -494,7 +527,8 @@ def reduce(root,qualification=None):
     with (out/"trials.csv").open("w",newline="") as stream:
         w=csv.DictWriter(stream,fieldnames=list(summary_rows[0]))
         w.writeheader()
-        w.writerows(summary_rows)
+        for r in summary_rows:
+            w.writerow({**r,"diagnosis":json.dumps(r["diagnosis"],sort_keys=True)})
     selection_calls=[s for s in all_timing if s["method"]=="library" and (s["step"]==0 or s["checked"])]
     result_note=[f"# PointMaze paired feasibility pilot","",result["disposition"]+".","",
         f"{switches}/{len(cases)} resets changed the fastest feasible witness across at least one paired intervention. "
@@ -506,6 +540,15 @@ def reduce(root,qualification=None):
         ref={r["method"]:r for r in intervention if r["subset"]=="all" and r["rule"]==label}
         result_note.append(f"| {label} | {ref['mpc']['witnessed_feasible']} | {ref['mpc']['successes']} | "
                            f"{ref['library']['successes']} | {len(ref['mpc']['no_witness'])} |")
+    failure_counts=defaultdict(int)
+    for r in summary_rows:
+        if r["method"] in METHODS and r["witnessed_feasible"] and not r["within_budget_goal"]:
+            failure_counts[r["rule"],r["method"],r["diagnosis"]["reason"]]+=1
+    if failure_counts:
+        result_note.extend(["","| Witnessed feasible rule | Method | Observed failure | Cases |",
+                            "| --- | --- | --- | ---: |"])
+        for (r,m,reason),count in sorted(failure_counts.items()):
+            result_note.append(f"| {r} | {m} | {reason} | {count} |")
     result_note.extend(["",f"Four members were forecast for {sum(s['num_candidates']==4 for s in selection_calls)} "
         f"of {len(selection_calls)} matched reset/recheck decisions. Practical deadlines separating the controllers "
         f"under every intervention were {deadlines or 'none'} ms.","",

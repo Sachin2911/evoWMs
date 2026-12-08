@@ -19,6 +19,7 @@ def case(i=0):
 
 def trace(label,method,states=None):
     t=pilot.begins(case(),label,2,method)
+    t["controller_seed"]=41
     states=[(-.1,0.,0.,0.),(0.,0.,0.,0.),(1.,0.,0.,0.)] if states is None else states
     e=0
     for i,state in enumerate(states,1):
@@ -89,6 +90,10 @@ class PilotTests(unittest.TestCase):
         _,wins=pilot.audit(cases,all_traces,timings,2)
         self.assertEqual(wins["A0"],[])
         self.assertEqual(wins["B0"],[0,1])
+        all_traces[0]["controller_seed"]+=1
+        with self.assertRaisesRegex(ValueError,"RNG seed"):
+            pilot.audit(cases,all_traces,timings,2)
+        all_traces[0]["controller_seed"]-=1
         timings[-1]["state"]=[10.,0.,0.,0.]
         with self.assertRaisesRegex(ValueError,"unmatched"):
             pilot.audit(cases,all_traces,timings,2)
@@ -119,6 +124,22 @@ class PilotTests(unittest.TestCase):
             model.write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError,"changed pilot model"):
                 pilot.load(root)
+
+    def test_rare_expensive_rechecks_cannot_be_hidden_in_p95(self):
+        ledger=[dict(case="p",rule=rule,method=m,step=i,checked=i in (0,24),num_candidates=4,
+                     ns=(45 if m=="mpc" else 60 if i==24 else 1)*1_000_000)
+                for rule in pilot.RULES for m in pilot.METHODS for i in range(50)]
+        stats,deadlines=pilot.timing_report(ledger)
+        self.assertEqual(deadlines,[])
+        self.assertEqual(next(s["p95_ms"] for s in stats if s["method"]=="library" and s["phase"]=="all"),1)
+
+    def test_diagnosis_uses_initial_forecast_before_actual_violation(self):
+        t=trace("A0","mpc")
+        for d in t["decision_steps"]:
+            d["forecast"]={"checked":True,"candidates":[{"eligible":True,"predicted_goal":True}]}
+        result=pilot.diagnosis(t)
+        self.assertEqual(result["reason"],"actual overrun after feasible reset forecast")
+        self.assertEqual(result["initial_feasible"],1)
 
     def test_movie_preserves_reset_and_terminal_frames(self):
         with tempfile.TemporaryDirectory() as tmp:
