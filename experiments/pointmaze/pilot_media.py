@@ -117,7 +117,7 @@ def movie(left,right,folder):
     return sidecar
 
 
-def gallery(out,book,directories):
+def gallery(out,book,directories,renderer):
     ordered=sorted(book,key=lambda r:r["case"])
     chosen={}
     def pick(label,rows):
@@ -141,7 +141,8 @@ def gallery(out,book,directories):
             name=f"{cid}-{l[1]}-{l[0]}-vs-{r[1]}-{r[0]}"
             target=gallery_dir/name
             meta=movie(traces[l],traces[r],target)
-            meta.update(reasons=reasons,protocol_sha256=receipt["protocol_sha256"],producer=receipt["producer"],
+            meta.update(reasons=reasons,protocol_sha256=receipt["protocol_sha256"],renderer=renderer,
+                        trajectory_producer=receipt["producer"],
                         source_traces_sha256=receipt["files"]["traces.json.gz"])
             (target/"evidence.json").write_text(json.dumps(meta,indent=2)+"\n")
             records.append({"case":cid,"label":name,"selection":reasons,"frames":meta["frames"],

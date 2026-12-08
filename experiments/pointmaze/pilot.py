@@ -433,6 +433,22 @@ def diagnosis(trace):
                 final_checked_step=max((d["step"] for d in decisions if d["forecast"]["checked"]),default=None))
 
 
+def audit_qualification(qualified,protocol):
+    natural=qualified["natural"]
+    n,k=int(natural["predicted_feasible"]),int(natural["false_safe"])
+    if not 0<=k<=n<=natural["episodes"]:
+        raise ValueError("invalid qualification denominator")
+    cfg=qualified["config"]
+    if (qualified["seed"]!=0 or cfg["upper"]!=protocol["upper"] or cfg["index_sha256"]!=protocol["index_sha256"]
+            or qualified["checkpoint_sha256"]!=protocol["model_sha256"]):
+        raise ValueError("qualification model, allowance or split differs from pilot")
+    failed_numeric=any(f["context"]=="natural" for f in qualified["numeric_failures"])
+    ok=not failed_numeric and n>=100 and k/n<=.05
+    if ok!=qualified["qualified"]:
+        raise ValueError("qualification status disagrees with counts")
+    return ok,n,k
+
+
 def reduce(root,qualification=None):
     from .world import load_cases
     from .pilot_media import gallery
@@ -490,13 +506,7 @@ def reduce(root,qualification=None):
                     abstentions_all=sum(r["terminal"]=="abstained" for r in t),
                     timeouts_all=sum(r["terminal"]=="timeout" for r in t)))
     qualified=read(qualification)
-    if qualified["checkpoint_sha256"]!=protocol["model_sha256"]:
-        raise ValueError("qualification used different fitted model")
-    natural=qualified["natural"]
-    n,k=int(natural["predicted_feasible"]),int(natural["false_safe"])
-    qualifies=n>=100 and 0<=k<=n and k/n<=.05
-    if qualifies!=qualified["qualified"]:
-        raise ValueError("qualification status disagrees with counts")
+    qualifies,n,k=audit_qualification(qualified,protocol)
     stats,deadlines=timing_report(all_timing)
     geometric_counts=defaultdict(int)
     for s in all_timing:
@@ -505,6 +515,15 @@ def reduce(root,qualification=None):
     switches=sum(r["placement_switch"] or r["allowance_switch"] for r in book)
     strata=[r for r in intervention if r["subset"]=="all" and r["method"]=="mpc"]
     segments={str(block) for c in cases for block in c.placement_blocks}
+    subsets=[]
+    for label in sorted({r["subset"] for r in book}):
+        group=[r for r in book if r["subset"]==label]
+        subsets.append(dict(subset=label,cases=len(group),pair_blocks=len({r["pair_block"] for r in group}),
+            switches=sum(r["placement_switch"] or r["allowance_switch"] for r in group),
+            placement_switches=sum(r["placement_switch"] for r in group),
+            allowance_switches=sum(r["allowance_switch"] for r in group),
+            mpc_both_placements=sum(r["paired_mpc"] for r in group),
+            library_both_placements=sum(r["paired_library"] for r in group)))
     gates=dict(geometry=len(cases)>=24 and len(segments)>1,switches=switches*3>=len(cases),
         navigation=all(r["success_on_witnessed"] is not None and r["success_on_witnessed"]>=.9 for r in strata),
         deadline=bool(deadlines),natural_model=qualifies)
@@ -521,7 +540,7 @@ def reduce(root,qualification=None):
         changed_fastest_witness=switches,placement_switches=sum(r["placement_switch"] for r in book),
         allowance_switches=sum(r["allowance_switch"] for r in book),
         trial_counts={"simulator_trajectories":len(summary_rows),"matched_decisions":len(all_timing)//2},
-        intervention=intervention,case_summaries=book,timing=stats,media=media)
+        intervention=intervention,subsets=subsets,case_summaries=book,timing=stats,media=media)
     write(out/"pilot.json",result)
     import csv
     with (out/"trials.csv").open("w",newline="") as stream:
@@ -540,6 +559,11 @@ def reduce(root,qualification=None):
         ref={r["method"]:r for r in intervention if r["subset"]=="all" and r["rule"]==label}
         result_note.append(f"| {label} | {ref['mpc']['witnessed_feasible']} | {ref['mpc']['successes']} | "
                            f"{ref['library']['successes']} | {len(ref['mpc']['no_witness'])} |")
+    result_note.extend(["","| Reset selection | Resets | Distinct ordered pairs | Witness switches | MPC safe on both placements | Library safe on both placements |",
+                        "| --- | ---: | ---: | ---: | ---: | ---: |"])
+    for s in subsets:
+        result_note.append("| {subset} | {cases} | {pair_blocks} | {switches} | {mpc_both_placements} | "
+                           "{library_both_placements} |".format(**s))
     failure_counts=defaultdict(int)
     for r in summary_rows:
         if r["method"] in METHODS and r["witnessed_feasible"] and not r["within_budget_goal"]:

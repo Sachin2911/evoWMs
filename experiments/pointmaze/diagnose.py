@@ -63,12 +63,16 @@ def execute_plan(case,zone,budget,actor,selected,noise):
 def replay_case(root,worker):
     protocol,seal=load(root)
     cases=load_cases(Path(protocol["manifest"]),"pilot")
+    if not 0<=worker<len(cases):
+        raise ValueError("pilot diagnostic worker index outside case bank")
     case=cases[worker]
-    if not 0<=worker<len(cases) or protocol["case_ids"][worker]!=case.id:
+    if protocol["case_ids"][worker]!=case.id:
         raise ValueError("pilot case index does not match sealed manifest")
     base=root/"pilot/cases"/case.id
     verify_case(base,seal)
-    inputs={"protocol":seal,"case_receipt":sha(base/"receipt.json"),"model":protocol["model_sha256"]}
+    info=provenance()
+    inputs={"protocol":seal,"case_receipt":sha(base/"receipt.json"),"model":protocol["model_sha256"],
+            "diagnosis_commit":info["commit"]}
     out=root/"pilot/diagnostics/cases"/f"{case.id}.json"
     if out.exists():
         previous=json.loads(out.read_text())
@@ -76,6 +80,8 @@ def replay_case(root,worker):
             raise ValueError("stale pilot diagnosis")
         return len(previous["interventions"])
     traces=load_gz(base/"traces.json.gz")
+    if any(trace["case"]!=case.id or not np.array_equal(trace["initial_state"],case.initial_state) for trace in traces):
+        raise ValueError("diagnostic pilot trajectory differs from reset")
     model=load_model(protocol["model"])
     interventions=[]
     for label in RULES:
@@ -99,7 +105,7 @@ def replay_case(root,worker):
                 "perturbed_controls":int(np.count_nonzero(actor.noise))}
         interventions.append(dict(rule=label,budget=budget,case=case.id,controllers=controls,reset_plans=baselines,
             witnessed=any(t["summary"]["within_budget_goal"] for m,t in selected.items() if m.startswith("witness"))))
-    write_json(out,dict(source=provenance(),inputs=inputs,interventions=interventions))
+    write_json(out,dict(source=info,inputs=inputs,interventions=interventions))
     return len(interventions)
 
 
@@ -113,6 +119,7 @@ def reduce(root):
         item=json.loads(path.read_text())
         if (item["inputs"]["protocol"]!=seal or item["inputs"]["case_receipt"]!=sha(root/"pilot/cases"/cid/"receipt.json")
                 or {x["rule"] for x in item["interventions"]}!=set(RULES)
+                or any(x["case"]!=cid for x in item["interventions"])
                 or len(item["interventions"])!=len(RULES)):
             raise ValueError("diagnosis is missing an intervention or tied to a different pilot")
         sources[cid]=sha(path)

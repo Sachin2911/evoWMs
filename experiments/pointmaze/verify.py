@@ -127,7 +127,7 @@ def verify(models, evidence, output):
             with gzip.open(data_dir/"pilot/cases"/case.id/"timing.json.gz","rt") as f:
                 ledger.extend(json.load(f))
             with gzip.open(data_dir/"pilot/cases"/case.id/"traces.json.gz","rt") as f:
-                total.update(replay(case,json.load(f),protocol["upper"],model,protocol["seed"]+100*i))
+                total.update(replay(case,json.load(f),protocol["upper"],model,protocol["seed"]+protocol["case_seed_stride"]*i))
         if (total["switches"] != result["changed_fastest_witness"] or
                 total["trials"] != result["trial_counts"]["simulator_trajectories"] or
                 total["A_even","flip"] != result["allowance_switches"] or

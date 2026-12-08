@@ -141,6 +141,16 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(result["reason"],"actual overrun after feasible reset forecast")
         self.assertEqual(result["initial_feasible"],1)
 
+    def test_numeric_failure_is_reportable_with_sufficient_natural_counts(self):
+        protocol=dict(model_sha256="weights",upper=6,index_sha256="index")
+        qualification=dict(natural={"predicted_feasible":110,"false_safe":1,"episodes":120},
+            seed=0,checkpoint_sha256="weights",config={"upper":6,"index_sha256":"index"},
+            numeric_failures=[{"context":"natural"}],qualified=False)
+        self.assertEqual(pilot.audit_qualification(qualification,protocol),(False,110,1))
+        qualification["numeric_failures"][0]["context"]="boundary"
+        qualification["qualified"]=True
+        self.assertEqual(pilot.audit_qualification(qualification,protocol),(True,110,1))
+
     def test_movie_preserves_reset_and_terminal_frames(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
