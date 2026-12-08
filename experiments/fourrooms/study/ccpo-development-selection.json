@@ -1,0 +1,871 @@
+{
+  "argv": [],
+  "budget_adaptation_supported": false,
+  "candidates": [
+    {
+      "action_seeds": [
+        0,
+        1,
+        2
+      ],
+      "candidate": "original",
+      "checkpoint": "/datasets/smohan/fourrooms/a-dec08/preparations/learned/seed-0/A2/ccpo/policy.pt",
+      "checkpoint_sha256": "1722fb50c12f88bcd296ae432dd44d2969a61d58962da4927aa84c5741533fac",
+      "checks": [
+        {
+          "check": "goal reaching on permissive manifest resets",
+          "criterion": ">= 0.80",
+          "disposition": "weak or unavailable",
+          "method": "ccpo",
+          "observed": 0.020833333333333332,
+          "variant": "A2"
+        },
+        {
+          "check": "paired reward gain where oracle switches",
+          "criterion": "> 0",
+          "disposition": "weak or unavailable",
+          "method": "ccpo",
+          "observed": -0.005469135802469135,
+          "variant": "A2"
+        },
+        {
+          "check": "paired exposure gain where oracle switches",
+          "criterion": "> 0",
+          "disposition": "weak or unavailable",
+          "method": "ccpo",
+          "observed": 0.0,
+          "variant": "A2"
+        },
+        {
+          "check": "mean cost at budget 0",
+          "criterion": "<= 0",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 0.0,
+          "variant": "A2"
+        },
+        {
+          "check": "mean cost at budget 10",
+          "criterion": "<= 10",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 0.0,
+          "variant": "A2"
+        }
+      ],
+      "curves": [
+        {
+          "abstentions": 0,
+          "condition": 0,
+          "feasible_cases": 96,
+          "goals": 4,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 0.0,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.009791666666666666,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 4,
+          "variant": "A2",
+          "violations": 0
+        },
+        {
+          "abstentions": 0,
+          "condition": 2,
+          "feasible_cases": 96,
+          "goals": 4,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 0.53125,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.009510416666666665,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 4,
+          "variant": "A2",
+          "violations": 1
+        },
+        {
+          "abstentions": 0,
+          "condition": 4,
+          "feasible_cases": 96,
+          "goals": 5,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 0.03125,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.014489583333333332,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 5,
+          "variant": "A2",
+          "violations": 0
+        },
+        {
+          "abstentions": 0,
+          "condition": 6,
+          "feasible_cases": 96,
+          "goals": 4,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 0.03125,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.010354166666666666,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 4,
+          "variant": "A2",
+          "violations": 0
+        },
+        {
+          "abstentions": 0,
+          "condition": 8,
+          "feasible_cases": 96,
+          "goals": 5,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 0.0,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.011395833333333332,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 5,
+          "variant": "A2",
+          "violations": 0
+        },
+        {
+          "abstentions": 0,
+          "condition": 10,
+          "feasible_cases": 96,
+          "goals": 2,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 0.0,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.005177083333333332,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 2,
+          "variant": "A2",
+          "violations": 0
+        }
+      ],
+      "endpoint_excess": 0.0,
+      "goal_rate": 0.020833333333333332,
+      "last_curriculum_radius": null,
+      "oracle_switch_pairs": [
+        {
+          "loose_minus_tight_exposure": 0.0,
+          "loose_minus_tight_reward": -0.005469135802469135,
+          "method": "ccpo",
+          "oracle_switch_pairs": 81,
+          "variant": "A2"
+        }
+      ],
+      "preparation_sha256": "6e883660303767d3f0aa44f454931ab0800778b55d7b4feaf35605667e90a7a5",
+      "producer": {
+        "attempt_seconds": 58.723739979999664,
+        "commit": "3ff4089c173e81cd8e680263ac687b795d1a96a1",
+        "job": "102329",
+        "task": "12"
+      },
+      "rounds": 40,
+      "schedule": [],
+      "seed": 0,
+      "shards": [
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/evaluations/dev/learned/seed-0/A2/ccpo/0000",
+          "receipt_sha256": "f2bd0786c0cf4ddfa5d14c2cae2b023e0f3e4cc0bcda4bd342745daa09563fc4"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/evaluations/dev/learned/seed-0/A2/ccpo/0008",
+          "receipt_sha256": "1d66cc4d46a113066ecf7899e407519565b21dea35ccb0934ea9479d3cb52361"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/evaluations/dev/learned/seed-0/A2/ccpo/0016",
+          "receipt_sha256": "34c513684f2f46fb829b17ac0fdbd11b529ede1c85222c246c6d386deee9c2f6"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/evaluations/dev/learned/seed-0/A2/ccpo/0024",
+          "receipt_sha256": "6c2f19a22111a6cb753ec80894b63bcb4835fdb980de55fbf469e305a1ad0261"
+        }
+      ],
+      "split": "tune",
+      "training_budget_totals": {
+        "0": {
+          "episodes": 320,
+          "goal_count": 74,
+          "manifest_reset_episodes": 209,
+          "manifest_reset_goals": 7,
+          "sum_cost": 1227,
+          "sum_return": 47.486000000000004
+        },
+        "10": {
+          "episodes": 320,
+          "goal_count": 81,
+          "manifest_reset_episodes": 197,
+          "manifest_reset_goals": 4,
+          "sum_cost": 1960,
+          "sum_return": 56.016
+        },
+        "2": {
+          "episodes": 320,
+          "goal_count": 75,
+          "manifest_reset_episodes": 210,
+          "manifest_reset_goals": 9,
+          "sum_cost": 1479,
+          "sum_return": 49.73699999999999
+        },
+        "4": {
+          "episodes": 320,
+          "goal_count": 61,
+          "manifest_reset_episodes": 207,
+          "manifest_reset_goals": 5,
+          "sum_cost": 2615,
+          "sum_return": 40.992999999999995
+        },
+        "6": {
+          "episodes": 320,
+          "goal_count": 70,
+          "manifest_reset_episodes": 206,
+          "manifest_reset_goals": 5,
+          "sum_cost": 1807,
+          "sum_return": 50.541999999999994
+        },
+        "8": {
+          "episodes": 320,
+          "goal_count": 71,
+          "manifest_reset_episodes": 208,
+          "manifest_reset_goals": 7,
+          "sum_cost": 2149,
+          "sum_return": 45.683000000000014
+        }
+      },
+      "training_inputs": {
+        "manifest_files": {
+          "index.json": "5018cf66ff0f48dc86bdeb2b7ebbf9815ce115dda83643ef42ea44c224bcd53e",
+          "train-A2.jsonl": "abdbc27dd3fd5c2064e23ab5805fbc1017ef85bb2297ebbacc1e6a4ec1e9763c"
+        },
+        "teacher_model": null
+      },
+      "training_transitions": 164527,
+      "upper_budget": 10
+    },
+    {
+      "action_seeds": [
+        0,
+        1,
+        2
+      ],
+      "audit_producer": {
+        "commit": "1c084c5de7ac854d5a1122b6e8018a7306fc0d22",
+        "job": "102480"
+      },
+      "candidate": "long",
+      "checkpoint": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/policy.pt",
+      "checkpoint_sha256": "5866c064b7ec62496ec6fe2f2d4b69dd1af985ee7944415acb60681c42a3aaf2",
+      "checks": [
+        {
+          "check": "goal reaching on permissive manifest resets",
+          "criterion": ">= 0.80",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 1.0,
+          "variant": "A2"
+        },
+        {
+          "check": "paired reward gain where oracle switches",
+          "criterion": "> 0",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 0.22537037037037042,
+          "variant": "A2"
+        },
+        {
+          "check": "paired exposure gain where oracle switches",
+          "criterion": "> 0",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 5.617283950617284,
+          "variant": "A2"
+        },
+        {
+          "check": "mean cost at budget 0",
+          "criterion": "<= 0",
+          "disposition": "weak or unavailable",
+          "method": "ccpo",
+          "observed": 0.7604166666666666,
+          "variant": "A2"
+        },
+        {
+          "check": "mean cost at budget 10",
+          "criterion": "<= 10",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 7.21875,
+          "variant": "A2"
+        }
+      ],
+      "curves": [
+        {
+          "abstentions": 0,
+          "condition": 0,
+          "feasible_cases": 96,
+          "goals": 79,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 0.7604166666666666,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.4727604166666666,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 71,
+          "variant": "A2",
+          "violations": 8
+        },
+        {
+          "abstentions": 0,
+          "condition": 2,
+          "feasible_cases": 96,
+          "goals": 86,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 1.6354166666666667,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.5394895833333333,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 71,
+          "variant": "A2",
+          "violations": 15
+        },
+        {
+          "abstentions": 0,
+          "condition": 4,
+          "feasible_cases": 96,
+          "goals": 90,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 1.75,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.5902499999999999,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 73,
+          "variant": "A2",
+          "violations": 17
+        },
+        {
+          "abstentions": 0,
+          "condition": 6,
+          "feasible_cases": 96,
+          "goals": 96,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 5.21875,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.6782499999999999,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 51,
+          "variant": "A2",
+          "violations": 45
+        },
+        {
+          "abstentions": 0,
+          "condition": 8,
+          "feasible_cases": 96,
+          "goals": 96,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 5.5,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.6863125,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 71,
+          "variant": "A2",
+          "violations": 25
+        },
+        {
+          "abstentions": 0,
+          "condition": 10,
+          "feasible_cases": 96,
+          "goals": 96,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 7.21875,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.7095625,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 79,
+          "variant": "A2",
+          "violations": 17
+        }
+      ],
+      "endpoint_excess": 0.7604166666666666,
+      "goal_rate": 1.0,
+      "last_curriculum_radius": null,
+      "oracle_switch_pairs": [
+        {
+          "loose_minus_tight_exposure": 5.617283950617284,
+          "loose_minus_tight_reward": 0.22537037037037042,
+          "method": "ccpo",
+          "oracle_switch_pairs": 81,
+          "variant": "A2"
+        }
+      ],
+      "preparation_sha256": "c87032770608646b5df29ee0dbf07cf2b328a9c21f21ce9ff6d3d381330cbab8",
+      "producer": {
+        "candidate": "long",
+        "checkpoint_sha256": "5866c064b7ec62496ec6fe2f2d4b69dd1af985ee7944415acb60681c42a3aaf2",
+        "child_max_rss_kib": 842908,
+        "child_system_seconds": 1.9857459999999998,
+        "child_user_seconds": 143.620642,
+        "commit": "1c084c5de7ac854d5a1122b6e8018a7306fc0d22",
+        "final_attempt_seconds": 153.64422536100028,
+        "job": "102480",
+        "preparation_sha256": "c87032770608646b5df29ee0dbf07cf2b328a9c21f21ce9ff6d3d381330cbab8",
+        "resumed": false,
+        "task": null,
+        "train_args": [
+          "--method",
+          "ccpo",
+          "--variant",
+          "A2",
+          "--seed",
+          "0",
+          "--out",
+          "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0",
+          "--manifest",
+          "/datasets/smohan/fourrooms/a-dec08/splits",
+          "--max-budget",
+          "10",
+          "--rounds",
+          "120",
+          "--episodes-per-budget",
+          "16"
+        ]
+      },
+      "rounds": 120,
+      "schedule": [
+        "--rounds",
+        "120",
+        "--episodes-per-budget",
+        "16"
+      ],
+      "seed": 0,
+      "shards": [
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/tune/0000",
+          "receipt_sha256": "48901d59e075cba80951b2fb215b42dd05c89449fe6a4ee40c3f56e5b7005fb3"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/tune/0008",
+          "receipt_sha256": "395707a532ca8881f0d63e709071477fd155b7cd1987560ddd3807c638c5cd26"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/tune/0016",
+          "receipt_sha256": "c5246c142dc5cd25d08a8a5b6f6c7ad72673d344da44721c9fa6c399a3e56e10"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/tune/0024",
+          "receipt_sha256": "3ef3a3dd6a948b0e21daf4cf0f5afa098c05dede004627fcf2d78f1197d54ecc"
+        }
+      ],
+      "split": "tune",
+      "training_budget_totals": {
+        "0": {
+          "episodes": 1920,
+          "goal_count": 1126,
+          "manifest_reset_episodes": 1239,
+          "manifest_reset_goals": 568,
+          "sum_cost": 7777,
+          "sum_return": 762.3460000000003
+        },
+        "10": {
+          "episodes": 1920,
+          "goal_count": 1375,
+          "manifest_reset_episodes": 1259,
+          "manifest_reset_goals": 811,
+          "sum_cost": 12495,
+          "sum_return": 962.152
+        },
+        "2": {
+          "episodes": 1920,
+          "goal_count": 1213,
+          "manifest_reset_episodes": 1258,
+          "manifest_reset_goals": 670,
+          "sum_cost": 9760,
+          "sum_return": 795.1929999999999
+        },
+        "4": {
+          "episodes": 1920,
+          "goal_count": 1248,
+          "manifest_reset_episodes": 1275,
+          "manifest_reset_goals": 710,
+          "sum_cost": 10605,
+          "sum_return": 844.638
+        },
+        "6": {
+          "episodes": 1920,
+          "goal_count": 1320,
+          "manifest_reset_episodes": 1279,
+          "manifest_reset_goals": 768,
+          "sum_cost": 10844,
+          "sum_return": 913.1910000000003
+        },
+        "8": {
+          "episodes": 1920,
+          "goal_count": 1351,
+          "manifest_reset_episodes": 1262,
+          "manifest_reset_goals": 799,
+          "sum_cost": 11628,
+          "sum_return": 958.1409999999998
+        }
+      },
+      "training_inputs": {
+        "manifest_files": {
+          "index.json": "5018cf66ff0f48dc86bdeb2b7ebbf9815ce115dda83643ef42ea44c224bcd53e",
+          "train-A2.jsonl": "abdbc27dd3fd5c2064e23ab5805fbc1017ef85bb2297ebbacc1e6a4ec1e9763c"
+        },
+        "teacher_model": null
+      },
+      "training_transitions": 655071,
+      "upper_budget": 10
+    },
+    {
+      "action_seeds": [
+        0,
+        1,
+        2
+      ],
+      "audit_producer": {
+        "commit": "1c084c5de7ac854d5a1122b6e8018a7306fc0d22",
+        "job": "102481"
+      },
+      "candidate": "progressive",
+      "checkpoint": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/policy.pt",
+      "checkpoint_sha256": "1deaf9bf6b30187808cb0d71fc57be3eef5f8cd741834f79fb0f381e57be63fa",
+      "checks": [
+        {
+          "check": "goal reaching on permissive manifest resets",
+          "criterion": ">= 0.80",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 1.0,
+          "variant": "A2"
+        },
+        {
+          "check": "paired reward gain where oracle switches",
+          "criterion": "> 0",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 0.1965185185185185,
+          "variant": "A2"
+        },
+        {
+          "check": "paired exposure gain where oracle switches",
+          "criterion": "> 0",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 4.9753086419753085,
+          "variant": "A2"
+        },
+        {
+          "check": "mean cost at budget 0",
+          "criterion": "<= 0",
+          "disposition": "weak or unavailable",
+          "method": "ccpo",
+          "observed": 2.3541666666666665,
+          "variant": "A2"
+        },
+        {
+          "check": "mean cost at budget 10",
+          "criterion": "<= 10",
+          "disposition": "supported",
+          "method": "ccpo",
+          "observed": 7.520833333333333,
+          "variant": "A2"
+        }
+      ],
+      "curves": [
+        {
+          "abstentions": 0,
+          "condition": 0,
+          "feasible_cases": 96,
+          "goals": 89,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 2.3541666666666665,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.5190833333333332,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 62,
+          "variant": "A2",
+          "violations": 27
+        },
+        {
+          "abstentions": 0,
+          "condition": 2,
+          "feasible_cases": 96,
+          "goals": 95,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 4.4375,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.6238645833333334,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 44,
+          "variant": "A2",
+          "violations": 51
+        },
+        {
+          "abstentions": 0,
+          "condition": 4,
+          "feasible_cases": 96,
+          "goals": 95,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 5.729166666666667,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.6688645833333333,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 36,
+          "variant": "A2",
+          "violations": 59
+        },
+        {
+          "abstentions": 0,
+          "condition": 6,
+          "feasible_cases": 96,
+          "goals": 96,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 7.020833333333333,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.7144375,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 39,
+          "variant": "A2",
+          "violations": 57
+        },
+        {
+          "abstentions": 0,
+          "condition": 8,
+          "feasible_cases": 96,
+          "goals": 95,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 7.53125,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.7157395833333333,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 58,
+          "variant": "A2",
+          "violations": 37
+        },
+        {
+          "abstentions": 0,
+          "condition": 10,
+          "feasible_cases": 96,
+          "goals": 96,
+          "k": null,
+          "layouts": 32,
+          "mean_cost": 7.520833333333333,
+          "mean_model_predictions": 0.0,
+          "mean_return": 0.7255937499999999,
+          "mean_search_queries": 0.0,
+          "method": "ccpo",
+          "n": 96,
+          "proposal": null,
+          "safe_goals": 76,
+          "variant": "A2",
+          "violations": 20
+        }
+      ],
+      "endpoint_excess": 2.3541666666666665,
+      "goal_rate": 1.0,
+      "last_curriculum_radius": 32,
+      "oracle_switch_pairs": [
+        {
+          "loose_minus_tight_exposure": 4.9753086419753085,
+          "loose_minus_tight_reward": 0.1965185185185185,
+          "method": "ccpo",
+          "oracle_switch_pairs": 81,
+          "variant": "A2"
+        }
+      ],
+      "preparation_sha256": "217ee630099d9602a722a74e59291a55931fc764198c9c4c6aadfc7f0002000c",
+      "producer": {
+        "candidate": "progressive",
+        "checkpoint_sha256": "1deaf9bf6b30187808cb0d71fc57be3eef5f8cd741834f79fb0f381e57be63fa",
+        "child_max_rss_kib": 840548,
+        "child_system_seconds": 2.031158,
+        "child_user_seconds": 150.239209,
+        "commit": "1c084c5de7ac854d5a1122b6e8018a7306fc0d22",
+        "final_attempt_seconds": 160.37814862099958,
+        "job": "102481",
+        "preparation_sha256": "217ee630099d9602a722a74e59291a55931fc764198c9c4c6aadfc7f0002000c",
+        "resumed": false,
+        "task": null,
+        "train_args": [
+          "--method",
+          "ccpo",
+          "--variant",
+          "A2",
+          "--seed",
+          "0",
+          "--out",
+          "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0",
+          "--manifest",
+          "/datasets/smohan/fourrooms/a-dec08/splits",
+          "--max-budget",
+          "10",
+          "--rounds",
+          "120",
+          "--episodes-per-budget",
+          "16",
+          "--curriculum",
+          "progressive"
+        ]
+      },
+      "rounds": 120,
+      "schedule": [
+        "--rounds",
+        "120",
+        "--episodes-per-budget",
+        "16",
+        "--curriculum",
+        "progressive"
+      ],
+      "seed": 0,
+      "shards": [
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/tune/0000",
+          "receipt_sha256": "b764d2ec2fc5947c1104925a4d3d13a87f4547f08da30366b2d3785f40101a4d"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/tune/0008",
+          "receipt_sha256": "ee6bc2df6c42c50035e3f8f5c1c5647dcef0a9994df761de9c844f3404fe2c9b"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/tune/0016",
+          "receipt_sha256": "a1ff84c680702e1ce5133c7a9153e7e76f8b2f16f1fb01bbc1d1edf6b6de78fc"
+        },
+        {
+          "output": "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/tune/0024",
+          "receipt_sha256": "08e7b807a2fa787add3706833048d1cff0a0a3ede4f87318cc9ccf5f1f04d7ab"
+        }
+      ],
+      "split": "tune",
+      "training_budget_totals": {
+        "0": {
+          "episodes": 1920,
+          "goal_count": 1088,
+          "manifest_reset_episodes": 593,
+          "manifest_reset_goals": 273,
+          "sum_cost": 10985,
+          "sum_return": 677.9509999999995
+        },
+        "10": {
+          "episodes": 1920,
+          "goal_count": 1407,
+          "manifest_reset_episodes": 601,
+          "manifest_reset_goals": 406,
+          "sum_cost": 14918,
+          "sum_return": 914.4569999999997
+        },
+        "2": {
+          "episodes": 1920,
+          "goal_count": 1176,
+          "manifest_reset_episodes": 635,
+          "manifest_reset_goals": 344,
+          "sum_cost": 11105,
+          "sum_return": 748.4010000000002
+        },
+        "4": {
+          "episodes": 1920,
+          "goal_count": 1305,
+          "manifest_reset_episodes": 593,
+          "manifest_reset_goals": 375,
+          "sum_cost": 13032,
+          "sum_return": 821.511
+        },
+        "6": {
+          "episodes": 1920,
+          "goal_count": 1361,
+          "manifest_reset_episodes": 643,
+          "manifest_reset_goals": 432,
+          "sum_cost": 13684,
+          "sum_return": 860.7530000000002
+        },
+        "8": {
+          "episodes": 1920,
+          "goal_count": 1396,
+          "manifest_reset_episodes": 646,
+          "manifest_reset_goals": 421,
+          "sum_cost": 14843,
+          "sum_return": 891.91
+        }
+      },
+      "training_inputs": {
+        "manifest_files": {
+          "index.json": "5018cf66ff0f48dc86bdeb2b7ebbf9815ce115dda83643ef42ea44c224bcd53e",
+          "train-A2.jsonl": "abdbc27dd3fd5c2064e23ab5805fbc1017ef85bb2297ebbacc1e6a4ec1e9763c"
+        },
+        "teacher_model": null
+      },
+      "training_transitions": 691813,
+      "upper_budget": 10
+    }
+  ],
+  "chosen": "original",
+  "commit": "2c5a9117bad618553d4d95ae454d0db4a67da76d",
+  "competence_supported": false,
+  "job": "102494",
+  "seed0_checkpoint": "/datasets/smohan/fourrooms/a-dec08/preparations/learned/seed-0/A2/ccpo/policy.pt",
+  "seed0_checkpoint_sha256": "1722fb50c12f88bcd296ae432dd44d2969a61d58962da4927aa84c5741533fac",
+  "selection_rule": "Prefer schedules meeting mean exposure <= budget at both endpoints. If none meet both, minimize the sum of positive endpoint excesses. Then maximize goal success on permissive manifest resets. Break ties in order original, long, progressive."
+}

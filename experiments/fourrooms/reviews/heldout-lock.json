@@ -1,0 +1,15 @@
+{
+  "lock_job":102508,
+  "lock_commit":"0fc3457577b19cc343366a4ca6f340d0f9d1dfad",
+  "main_sha256":"07d87a308a69d4103e18da61fe9939dac8ffb5d5c59abe0ad623a1e15e85214c",
+  "supplement_sha256":"e8a11e7d8f6f8fc0975343e57186e3009c23f8262d640cb60af5f5d4dad3f496",
+  "registered":{"main_tasks":670,"main_episodes":384000,"main_replicates":10,"failed_qualification":[],"supplement_tasks":20,"supplement_episodes":4200,"timing_workers":40},
+  "reviews":[
+    {"job":102482,"commit":"2c5a9117bad618553d4d95ae454d0db4a67da76d","tests_passed":55,"review":"Independent simulation and dynamics reviewers checked private transfer retry/resume, regional cost accounting, sensitivity checkpoint and tune-shard provenance."},
+    {"job":102493,"commit":"0c13bc031c3aa5109accce48dd5ed355228ed7ac","tests_passed":57,"review":"Independent dynamics and simulation reviewers verified that missing safe pairs, adverse outcomes and report input hashes survive publication."},
+    {"job":102506,"commit":"0fc3457577b19cc343366a4ca6f340d0f9d1dfad","tests_passed":60,"review":"Recorder reviewer verified rejected mismatched development selection, late lock, changed checkpoint and incomplete secondary repeat. Test grid and isolated timing released only after both seals were written."},
+    {"job":102507,"commit":"deea871148df4dc39ceddc11eee4cb4449ef7bc1","tests_passed":62,"review":"Simulation, recorder and dynamics reviewers checked primary/secondary trace separation, all 14 supplemental budget rows, pinned policy links and report-input integrity."}
+  ],
+  "selected_policy_fits":{"job":102495,"completed":9,"other_training_seed":0,"first_preparation":102329},
+  "sensitivity_publication":{"publisher":102496,"clean_verifier":102505,"model_revision":"1bb8077bf298d82bf34ee4d7cf203f40fb59fda2","evidence_revision":"e442aacbc5ef2efb87147aad20ee1ee8fa824e15","reloaded_policies":3,"evidence_files_verified":59}
+}

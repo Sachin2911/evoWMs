@@ -1,0 +1,70 @@
+{
+  "action_seeds": [
+    0,
+    1,
+    2
+  ],
+  "budgets": [
+    0,
+    1,
+    3,
+    5,
+    7,
+    9,
+    10
+  ],
+  "candidate_checkpoints": {
+    "long": "5866c064b7ec62496ec6fe2f2d4b69dd1af985ee7944415acb60681c42a3aaf2",
+    "progressive": "1deaf9bf6b30187808cb0d71fc57be3eef5f8cd741834f79fb0f381e57be63fa"
+  },
+  "commit": "0fc3457577b19cc343366a4ca6f340d0f9d1dfad",
+  "description": "Single training seed. Two prespecified secondary CCPO schedules, outside the main comparison.",
+  "episodes": 4200,
+  "grid_sha256": "d98332860737adb77dc1bab0c719af9416a528268dbc00e647bb847d0d4f4027",
+  "input_sha256": {
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/candidate.json": "b9fcc4c7928beece054c40bb927dcfb0eb31ac0f1ab8462015e29e899b04e60b",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/policy.pt": "5866c064b7ec62496ec6fe2f2d4b69dd1af985ee7944415acb60681c42a3aaf2",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/preparation.json": "c87032770608646b5df29ee0dbf07cf2b328a9c21f21ce9ff6d3d381330cbab8",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/long/seed-0/producer.json": "78c402a7a777378a9194bfef9b00b78b4d78f92243679ddf2cf2f241e102d44f",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/candidate.json": "c33da3867a8571c8b765a17286f64e521eede4969b59c1e72e3a5dffe1be440b",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/policy.pt": "1deaf9bf6b30187808cb0d71fc57be3eef5f8cd741834f79fb0f381e57be63fa",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/preparation.json": "217ee630099d9602a722a74e59291a55931fc764198c9c4c6aadfc7f0002000c",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/progressive/seed-0/producer.json": "ecef709d254700355aed63ef6e23cdf31f67b35c96bbbb4afb8da66d11bd2d4a",
+    "/datasets/smohan/fourrooms/a-dec08/ccpo-sensitivity/selection.json": "85090b7f331af0c31669f8387d372c560a1f1bc6e0d3f8618bc44f87093bd8b5",
+    "/datasets/smohan/fourrooms/a-dec08/grids/test/protocol.json": "07d87a308a69d4103e18da61fe9939dac8ffb5d5c59abe0ad623a1e15e85214c",
+    "/datasets/smohan/fourrooms/a-dec08/grids/test/tasks.jsonl": "5e1df6f3546f1559e8336e4a8c98166932be969fd5563f40ad6a305c5cbb2c7a",
+    "/datasets/smohan/fourrooms/a-dec08/splits/index.json": "5018cf66ff0f48dc86bdeb2b7ebbf9815ce115dda83643ef42ea44c224bcd53e",
+    "/datasets/smohan/fourrooms/a-dec08/splits/test-A2.jsonl": "7f7676971dcb37222f0cbc21250423da6aa12580b4983dd4b1483f491269b9ba"
+  },
+  "job": "102508",
+  "layouts": 100,
+  "phase": "test",
+  "primary_protocol_sha256": "07d87a308a69d4103e18da61fe9939dac8ffb5d5c59abe0ad623a1e15e85214c",
+  "seeds": [
+    0
+  ],
+  "study": "ccpo-supplement",
+  "task_signatures": [
+    "081bbf89a4b58a5c75fe79ea5b77c896488b5b836a7bcaf2b4a5372588285ed7",
+    "12772ecc522d41f8faa546fa7bb6504620611309ee06c7d6ae57af791f58d32b",
+    "398cd6dde94cb2d2ea37912eaefcc2d4e2a49ba4e8a530a3a153392ef630c4e9",
+    "3c166ec67a907b77ada2729f1bfff8a67842dfa0c2f19c24e49e3044ed3624df",
+    "3f7a4d4d4934939fef95488426a6171c4e9c328d9a63f43cb8854206ecb25a46",
+    "407638587ac3c0282bbdbe040e8f272eb642c57bbba295b3183c59fb6a218b72",
+    "5707f8a49a79797ffdef0cd47abd56d42df85e3c78899cfbb138cd55fb2268e4",
+    "5aeb25f7026080fad964d0e32401f5b04a8775ba273d97e641f0e4fad9fd8f4b",
+    "5ba184a49963f6d8fade090a537369049482302fc9c6f99806cd5fee53f846a0",
+    "621f6ea70ee69a5608150646d4eb772056ee439bd822053fcc8deb153782f8a8",
+    "628ecc69e086aeec6c4587466eb01cc981c4b590f91d10ac8cf9d389c70d3866",
+    "6945029cf65314e9d26b3078e76bbbb4ac4b467e9e6cfa6abc8600ae807ba699",
+    "8be89b5364649801ec379782d6dfe4dcb0c21bdebd1084eb0b2d88e67645106a",
+    "a8e42d14a71bec6fadac77aa611e70b868a06c42106abad6d61f1d8055d5f935",
+    "baf7d54ac8b3e213262c01d0d036507939f7cb2c252e67db38f1f0a835ecda05",
+    "be33d0f98ae19963a51cc600e76100bb617cb58e1d667897203b0a10a3b7ebef",
+    "bfffd4710c840fc8197b6db82d69ae58c26f00c7cb89e6071caab6e8de482562",
+    "ce1412693adb1ee81ce33b27f886d1cf36b6f4eafd2ec5338b1f3ca2d43f3be0",
+    "d4de02b940c97a59ac2a289517bb28b59ffdc750664cfa5746784197b067f6e4",
+    "de7dcfadc8e6f01ce081f94bdea73cc398d9147adb2c212877c1dd15dc236401"
+  ],
+  "workers": 20
+}
