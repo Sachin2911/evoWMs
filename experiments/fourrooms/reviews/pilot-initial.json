@@ -1,0 +1,11 @@
+{
+ "study_root": "/datasets/smohan/fourrooms/a-dec08",
+ "protocol": "Development only. Retain original CCPO and use only original development resets to assess two unassisted variants before final lock.",
+ "jobs": {"qualification_upload":102352,"qualification_pinned_reload":102370,"pilot_preparations":102329,"pilot_upload":102406,"pilot_pinned_reload":102438,"model_selection":102325,"packing":102324,"audit":102441,"gallery":102442},
+ "development_grid_sha256":"4cc5003a885e04e91b5f72759977bc2cf2cc82e306a66489195abb5d71412027",
+ "verified": {"episodes":6336,"train_seed":0,"A1_clone_paired_safe_rate":1.0,"A2_clone_permissive_goal_rate":1.0,"CCPO_permissive_goal_successes":2,"CCPO_permissive_attempts":96,"B":10},
+ "scope":"The 32 development cases use even thresholds. A2 CCPO adaptation has not passed the development competence check. Withhold superiority claims over a competent CCPO absent evidence.",
+ "array_recoveries":{"exact":[102355,102435],"learned":[102369,102432],"development_eval":[102407,102439]},
+ "retry_cause":"NFS mkdir race. All missing tasks resumed under the same inputs. The final grid precreates parent directories.",
+ "packing":"Six single-thread CPU workers per batch node performed best of 1/2/4/6; isolated timing uses one worker per node."
+}
