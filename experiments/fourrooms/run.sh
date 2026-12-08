@@ -46,6 +46,7 @@ if [[ "$stage" == bootstrap ]]; then
 fi
 [[ -f "$prefix/ready" ]] || exit 4
 if [[ "$stage" == tests ]]; then
+    export FOURROOMS_EVIDENCE_DIR="$MS_RUN_DIR/media" FOURROOMS_EXPECTED_SHA="$sha"
     exec "${image[@]}" "$prefix/bin/python" -m unittest discover -s experiments/fourrooms -p "${1:-test_*.py}" -v
 fi
 exec "${image[@]}" "$prefix/bin/python" -m "experiments.fourrooms.$stage" "$@"
