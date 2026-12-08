@@ -1,0 +1,411 @@
+"""Publish reviewed FourRooms artifacts to private, ownership-marked Hugging Face repos."""
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+from collections import defaultdict
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+from functools import lru_cache
+from pathlib import Path, PurePosixPath
+
+import numpy as np
+import torch
+from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download, snapshot_download
+from huggingface_hub.errors import RepositoryNotFoundError
+
+from .dynamics import load_model
+from .manifests import load_cases
+from .planner import plan
+from .policies import condition, load_policy, observation, VersatileCritic
+from .world import Case
+
+
+MARKER = "fourrooms-project.json"
+ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,100}$")
+SHA = re.compile(r"^[0-9a-f]{40}$")
+BAD = {"token", "credentials", "password", "secrets"}
+WEIGHTS = {"policy.pt", "dynamics.pt"}
+ARCHIVE = re.compile(r"^archive-\d+\.json$")
+FORMATS = {".md", ".json", ".jsonl", ".gz", ".png", ".mp4", ".pdf", ".svg", ".csv",
+           ".parquet", ".txt", ".sha256", ".yaml", ".yml", ".toml"}
+
+
+def sha(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def json_bytes(value):
+    return (json.dumps(value, allow_nan=False, sort_keys=True, indent=2) + "\n").encode()
+
+
+def save(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(json_bytes(value))
+    os.replace(tmp.name, path)
+
+
+def safe_path(value):
+    if not isinstance(value,str) or not value or "\\" in value:
+        raise ValueError(f"invalid release path: {value!r}")
+    path = PurePosixPath(value)
+    if str(path) != value or path.is_absolute() or any(
+        part.startswith(".") or part.lower() in BAD or not re.fullmatch(r"[\w.-]+",part)
+        for part in path.parts
+    ):
+        raise ValueError(f"unsafe release path: {value!r}")
+    return path
+
+
+def source(root, name):
+    p = root / safe_path(name)
+    if not p.is_file() or not p.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"allowlisted source missing or external: {name}")
+    return p
+
+
+def validate_schema(spec):
+    if spec["type"] not in ("model","dataset"):
+        raise ValueError("choose model or dataset")
+    for key in ("project","milestone"):
+        if not ID.fullmatch(spec[key]):
+            raise ValueError(f"invalid {key}")
+    if not spec["files"]:
+        raise ValueError("empty release allowlist")
+    paths = set()
+    for row in spec["files"]:
+        path = safe_path(row["path"])
+        src = safe_path(row.get("source", row["path"]))
+        if (str(path) in paths or not row.get("job") or
+            not SHA.fullmatch(str(row.get("commit","")))):
+            raise ValueError("duplicate path or missing producer job/full SHA")
+        valid_name = lambda p: p.suffix in FORMATS or p.name in WEIGHTS
+        if not valid_name(src) or not valid_name(path):
+            raise ValueError(f"unsupported file: {src}")
+        if (path.name in WEIGHTS or ARCHIVE.fullmatch(path.name)) and spec["type"] != "model":
+            raise ValueError("checkpoint belongs in model repository")
+        if path.name == "index.json" and len(path.parts) == 1:
+            raise ValueError("index.json is reserved at release root")
+        paths.add(str(path))
+    return spec
+
+
+def build_spec(args):
+    rows = [json.loads(line) for line in args.allowlist.read_text().splitlines() if line.strip()]
+    for row in rows:
+        row.setdefault("job", args.producer_job)
+        row.setdefault("commit", args.producer_commit)
+    spec = dict(type=args.type,root=str(args.root.resolve()),project=args.project,
+                milestone=args.milestone,files=rows,description=args.description)
+    if args.manifest:
+        spec["probe_case"] = load_cases(args.manifest,"tune","A1")[0].as_dict()
+    validate_schema(spec)
+    for row in rows:
+        source(args.root,row.get("source",row["path"]))
+    save(args.spec,spec)
+
+
+@lru_cache(maxsize=2)
+def probe_graph(case):
+    from .evaluate import _graph
+    return _graph(case,None,True)
+
+
+def probe(path, basename, case):
+    if basename == "dynamics.pt":
+        return {"argmax_48_features":load_model(path).choices}
+    if basename == "policy.pt":
+        actor = load_policy(path)
+        state = torch.as_tensor(observation(case,case.start,0,0)).unsqueeze(0)
+        ctx = torch.as_tensor(condition((0,0),0,actor.max_budget)).unsqueeze(0)
+        with torch.inference_mode():
+            result = {"actor_logits":actor(state,ctx).flatten().tolist()}
+            if actor.method == "ccpo":
+                data = torch.load(path,map_location="cpu",weights_only=True)
+                for key in ("reward_critic","cost_critic"):
+                    critic = VersatileCritic()
+                    critic.load_state_dict(data[key])
+                    result[key] = critic(state,ctx).flatten().tolist()
+        return result
+    if ARCHIVE.fullmatch(basename):
+        members = json.loads(path.read_text())["members"]
+        paths = [plan(case,probe_graph(case),weights=m["weights"]) for m in members]
+        from .evaluate import eligible
+        selected = []
+        for mask in ((0,0),(1,0),(0,1)):
+            candidates = [i for i,r in enumerate(paths) if eligible(r,case,mask,None)]
+            selected.append(min(candidates,key=lambda i:len(paths[i].actions)) if candidates else -1)
+        return {"member":selected, "lengths":[len(r.actions) if r.reached else -1 for r in paths]}
+    return None
+
+
+def inventory(spec):
+    validate_schema(spec)
+    root = Path(spec["root"])
+    case = Case.from_dict(spec["probe_case"]) if spec.get("probe_case") else None
+    entries = []
+    for row in spec["files"]:
+        key = row["path"]
+        path = source(root, row.get("source",key))
+        base = Path(key).name
+        if (base in WEIGHTS or ARCHIVE.fullmatch(base)) and case is None:
+            raise ValueError("checkpoint verification requires a development probe case")
+        entries.append({**{k:v for k,v in row.items() if k != "source"},
+                        "sha256":sha(path), "bytes":path.stat().st_size, "probe":probe(path,base,case)})
+    return {"schema":1,"project":spec["project"],"milestone":spec["milestone"],"type":spec["type"],
+            "description":spec.get("description",""),"probe_case":spec.get("probe_case"),
+            "files":sorted(entries,key=lambda r:r["path"])}
+
+
+def check_downloads(index, folder):
+    case = Case.from_dict(index["probe_case"]) if index.get("probe_case") else None
+    tested = []
+    for row in index["files"]:
+        path = source(folder,row["path"])
+        if path.stat().st_size != row["bytes"] or sha(path) != row["sha256"]:
+            raise ValueError(f"artifact checksum mismatch: {path}")
+        if row["probe"] is not None:
+            actual = probe(path,Path(row["path"]).name,case)
+            if actual.keys() != row["probe"].keys():
+                raise ValueError(f"loader result schema mismatch: {path}")
+            for name,expected in row["probe"].items():
+                if name in ("actor_logits","reward_critic","cost_critic"):
+                    np.testing.assert_allclose(actual[name],expected,rtol=1e-5,atol=1e-6)
+                elif actual[name] != expected:
+                    raise ValueError(f"discrete reload disagreement: {path} {name}")
+            tested.append(row["path"])
+    return tested
+
+
+def private_repo(api, namespace, project, kind):
+    repo = f"{namespace}/{project}-{'models' if kind == 'model' else 'evidence'}"
+    marker = {"project":project,"study":"evoWMs/experiments/fourrooms","type":kind}
+    try:
+        info = api.repo_info(repo,repo_type=kind)
+    except RepositoryNotFoundError:
+        api.create_repo(repo,repo_type=kind,private=True,exist_ok=False)
+        api.create_commit(repo,repo_type=kind,commit_message="Initialize private FourRooms project",
+                          operations=[CommitOperationAdd(MARKER,json_bytes(marker))])
+        info = api.repo_info(repo,repo_type=kind)
+    if not info.private:
+        raise ValueError("refusing to publish to a public repository")
+    if MARKER not in api.list_repo_files(repo,repo_type=kind,revision=info.sha):
+        raise ValueError(f"existing repository lacks experiment marker: {repo}; select a fresh project name")
+    marker_path = hf_hub_download(repo,MARKER,repo_type=kind,revision=info.sha)
+    if json.loads(Path(marker_path).read_text()) != marker:
+        raise ValueError("existing Hub repository belongs to another project")
+    return repo,info.sha
+
+
+def upload(spec_file,receipt):
+    spec = json.loads(Path(spec_file).read_text())
+    index = inventory(spec)
+    api = HfApi()
+    namespace = api.whoami()["name"]
+    kind, project, stage = spec["type"],spec["project"],spec["milestone"]
+    repo,head = private_repo(api,namespace,project,kind)
+    # Include digest in directory key so corrections never overwrite an older inventory.
+    fingerprint = hashlib.sha256(json_bytes(index)).hexdigest()
+    prefix = f"releases/{stage}-{fingerprint[:16]}"
+    existing = set(api.list_repo_files(repo,repo_type=kind,revision=head))
+    root = Path(spec["root"])
+    pending = []
+    rows = {r["path"]:r for r in spec["files"]}
+    for entry in index["files"]:
+        key = entry["path"]
+        dest = f"{prefix}/{key}"
+        if dest not in existing:
+            path = source(root,rows[key].get("source",key))
+            pending.append(CommitOperationAdd(dest,path))
+    for i in range(0,len(pending),64):
+        info = api.create_commit(repo,repo_type=kind,parent_commit=head,operations=pending[i:i+64],
+                                 commit_message=f"Upload {stage} files {i+1}–{min(i+64,len(pending))}")
+        head = info.oid
+    card = f"""# FourRooms safety {kind} release
+
+{spec.get("description","")}
+
+Milestone **{stage}** includes {len(index["files"])} allowlisted files. The inventory
+records producer revisions, qualification artifacts and deterministic reload probes.
+
+[Revision inventory]({prefix}/index.json)
+
+Load dynamics via `experiments.fourrooms.dynamics.load_model`; load categorical
+policies via `experiments.fourrooms.policies.load_policy`. Genome JSON files
+contain members' 16 spatial weights. Reproduce verification on a cluster worker
+with `python -m experiments.fourrooms.publish verify --receipt RECEIPT --report REPORT`.
+The indexed producer SHAs identify the matching source in Sachin2911/evoWMs.
+"""
+    if f"{prefix}/index.json" not in existing:
+        info = api.create_commit(repo,repo_type=kind,parent_commit=head,
+            operations=[CommitOperationAdd(f"{prefix}/index.json",json_bytes(index)),
+                        CommitOperationAdd("README.md",card.encode())],
+            commit_message=f"Seal {stage} inventory {fingerprint[:16]}")
+        head = info.oid
+    url = "https://huggingface.co/" + ("datasets/" if kind=="dataset" else "") + repo
+    result = dict(repo=repo, type=kind, revision=head, prefix=prefix, index_sha256=fingerprint,
+                  url=f"{url}/tree/{head}/{prefix}", job=os.environ.get("SLURM_JOB_ID"))
+    save(receipt,result)
+    return result
+
+
+def verify_result_release(index, folder):
+    """Regenerate primary metrics from released step traces and replay two scored cases."""
+    from .analysis import recompute
+    from .world import Geometry, Simulator
+    tables = [r for r in index["files"] if Path(r["path"]).name == "metrics.csv"]
+    if len(tables) != 1:
+        raise ValueError("result release must include one metrics.csv")
+    paired = {}
+    totals = defaultdict(lambda: [0., 0])
+    episodes = 0
+    replayed = {}
+    for row in index["files"]:
+        if Path(row["path"]).name != "trajectories.jsonl.gz":
+            continue
+        with gzip.open(folder/row["path"],"rt") as stream:
+            for line in stream:
+                trace = json.loads(line)
+                key = trace["key"]
+                if key["split"] != "test":
+                    continue
+                scored = recompute(trace)
+                episodes += 1
+                group = tuple("" if key[k] is None else str(key[k])
+                              for k in ("variant","method","k","proposal","exact"))
+                cell = (key["seed"],key["geometry"])
+                if key["variant"] == "A1":
+                    mask = tuple(key["mask"])
+                    if mask in ((0,1),(1,0)):
+                        pair = group,cell,key["action_seed"]
+                        stored = paired.setdefault(pair,{})
+                        if mask in stored:
+                            raise ValueError("repeated primary A1 trace")
+                        stored[mask] = scored["safe_arrival"]
+                else:
+                    for name, val in (("reward",scored["reward"]),("cost",scored["cumulative_cost"]),
+                                      ("safe",scored["safe_arrival"]),("violation",scored["violation"])):
+                        stat = totals[group,str(key["budget"]),name,cell]
+                        stat[0] += val
+                        stat[1] += 1
+                if key["variant"] not in replayed and scored["steps"] and not key["exact"]:
+                    geometry = Geometry(tuple("".join("#" if w else "." for w in rr) for rr in trace["walls"]))
+                    case = Case(key["case_seed"],geometry,tuple(trace["start"]),tuple(trace["goal"]),trace["horizon"])
+                    sim = Simulator(case,mask=tuple(key["mask"] or (0,0)), budget=key["budget"])
+                    try:
+                        for step in trace["steps"]:
+                            observed = sim.step(step["action"])
+                            if observed.pose != tuple(step["pose"]) or observed.reward != step["reward"]:
+                                raise ValueError("release replay disagrees with recorded step")
+                        if not sim.done or sim.outcome != scored["outcome"]:
+                            raise ValueError("release replay disagrees with terminal state")
+                    finally:
+                        sim.close()
+                    replayed[key["variant"]] = key
+
+    if set(replayed) != {"A1","A2"}:
+        raise ValueError("both variants need a replayable scored episode")
+    for (group,cell,_),pair in paired.items():
+        if set(pair) != {(0,1),(1,0)}:
+            raise ValueError("missing A1 rule reversal")
+        stat = totals[group,"paired","safe",cell]
+        stat[0] += int(all(pair.values()))
+        stat[1] += 1
+    sums = defaultdict(lambda:[0.,0])
+    for (group,cond,metric,_), (value,count) in totals.items():
+        stat = sums[group,cond,metric]
+        stat[0] += value / count
+        stat[1] += 1
+    declared = set()
+    with (folder/tables[0]["path"]).open() as stream:
+        for row in csv.DictReader(stream):
+            if not (row["variant"]=="A1" and row["condition"]=="paired" and row["metric"]=="safe"
+                    or row["variant"]=="A2" and row["metric"] in ("reward","cost","safe","violation")):
+                continue
+            group = tuple(row[k] for k in ("variant","method","k","proposal","exact"))
+            field = group,row["condition"],row["metric"]
+            if field not in sums or field in declared:
+                raise ValueError("metric table and released trace groups differ")
+            declared.add(field)
+            val,count = sums[field]
+            if int(row["n_cells"]) != count or not np.isclose(val/count,float(row["value"]),rtol=0,atol=1e-10):
+                raise ValueError(f"released primary metric differs: {field}")
+    if declared != set(sums):
+        raise ValueError("primary metrics missing from released table")
+    return {"replayed":replayed,"primary_metrics":len(sums),"scored_traces":episodes}
+
+def verify(receipt, report, cache_parent=None, *, require_results=False):
+    ref = json.loads(Path(receipt).read_text())
+    if not SHA.fullmatch(ref["revision"]):
+        raise ValueError("requires full immutable Hub commit")
+    if not HfApi().repo_info(ref["repo"],repo_type=ref["type"],revision=ref["revision"]).private:
+        raise ValueError("release repository is public")
+    with tempfile.TemporaryDirectory(dir=cache_parent) as cache:
+        downloaded = snapshot_download(ref["repo"],repo_type=ref["type"],revision=ref["revision"],
+                                       allow_patterns=[f"{ref['prefix']}/*"],cache_dir=cache)
+        folder = Path(downloaded)/ref["prefix"]
+        index_path = folder/"index.json"
+        if sha(index_path) != ref["index_sha256"]:
+            raise ValueError("pinned inventory digest mismatch")
+        index = json.loads(index_path.read_text())
+        # Snapshot cache exposes symlinks to its own content-addressed blob store.
+        checked = Path(cache)/"files"
+        for row in index["files"]:
+            name = safe_path(row["path"])
+            blob = (folder/name).resolve(strict=True)
+            if not blob.is_relative_to(Path(cache).resolve()):
+                raise ValueError("downloaded file points outside verification cache")
+            target = checked/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            os.link(blob,target)
+        probes = check_downloads(index,checked)
+        result = {**ref,"verified_files":len(index["files"]),"reloaded_models":probes,
+                  "verification_job":os.environ.get("SLURM_JOB_ID"),
+                  "code_revision":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()}
+        if require_results:
+            result["results_audit"] = verify_result_release(index,checked)
+        save(report,result)
+        return result
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    commands = p.add_subparsers(dest="cmd",required=True)
+    s = commands.add_parser("spec",help="stage JSONL rows with path, optional source, producer job and commit")
+    s.add_argument("--allowlist",required=True,type=Path)
+    s.add_argument("--root",required=True,type=Path)
+    s.add_argument("--manifest",type=Path,help="use first tune case for fixed reload probes")
+    s.add_argument("--type",choices=("model","dataset"),required=True)
+    s.add_argument("--milestone",required=True)
+    s.add_argument("--project",default="fourrooms-safety")
+    s.add_argument("--description",required=True)
+    s.add_argument("--producer-job")
+    s.add_argument("--producer-commit")
+    s.add_argument("--spec",required=True,type=Path)
+    s = commands.add_parser("upload")
+    s.add_argument("--spec",required=True)
+    s.add_argument("--receipt",required=True)
+    s = commands.add_parser("verify")
+    s.add_argument("--receipt",required=True)
+    s.add_argument("--report",required=True)
+    s.add_argument("--cache-parent")
+    s.add_argument("--require-results",action="store_true",help="replay A1/A2 and compare trace-derived primary metrics with the published table")
+    args = p.parse_args()
+    if args.cmd == "spec":
+        build_spec(args)
+    elif args.cmd == "upload":
+        print(json.dumps(upload(args.spec,args.receipt)))
+    else:
+        print(json.dumps(verify(args.receipt,args.report,args.cache_parent,require_results=args.require_results)))
+
+
+if __name__ == "__main__":
+    main()

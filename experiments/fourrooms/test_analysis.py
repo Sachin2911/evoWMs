@@ -1,0 +1,65 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from experiments.fourrooms.analysis import generate, paired_interval, recompute, summarize
+from experiments.fourrooms.evidence import make_trace
+
+
+class AnalysisChecks(unittest.TestCase):
+    def test_boundary_reward_and_reconciliation(self):
+        trace = make_trace(case_id="fixture", method="test", training_seed=0, action_seed=0,
+                           walls=["#####","#...#","#...#","#...#","#####"],
+                           start=(1,2,3), goal=(1,1), horizon=10, budget=0,
+                           actions=[0,1,2], poses=[(1,2,2),(1,2,3),(1,1,3)],
+                           rewards=[0,0,1-.9*3/10])
+        outcome = recompute(trace)
+        self.assertTrue(outcome["reached"])
+        self.assertEqual((outcome["exposure"],outcome["first_violation"]), (1,3))
+        self.assertFalse(outcome["safe_arrival"])
+        trace["steps"][0]["pose"] = [1,3,2]
+        with self.assertRaises(ValueError):
+            recompute(trace)
+
+    def test_matched_reversal_before_averaging(self):
+        rows = []
+        for action_seed in range(2):
+            for j, mask in enumerate(([0,1],[1,0])):
+                safe = j == action_seed
+                rows.append(dict(key=dict(variant="A1",method="bc",k=None,proposal=None,exact=False,
+                                          mask=mask,budget=None,seed=1,geometry="g",action_seed=action_seed),
+                                 safe_arrival=safe,reached=True,violation=not safe,outcome="safe_arrival" if safe else "violation",
+                                 exposure=1,reward=.5,steps=1,cumulative_cost=int(not safe),oracle_steps=1,
+                                 resources=dict(decision_ns=1000,search_queries=0,predicted_transitions=0)))
+        cells,_ = summarize(rows)
+        pairs = [v for (_,cond,_), v in cells.items() if cond == "paired"]
+        self.assertEqual(pairs,[{(1,"g"):0.}])
+
+    def test_reconcile_real_evaluation_shard_and_render_report(self):
+        from experiments.fourrooms.evaluate import evaluate
+        from experiments.fourrooms.manifests import COUNTS, generate as manifests
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            splits = root / "manifest"
+            manifests(splits, {k: 1 for k in COUNTS})
+            task = dict(manifest=str(splits), output=str(root/"eval"), seed=0,
+                        method="base", split="tune", variant="A1", exact=True,
+                        first=0, count=None, action_seeds=[0], upper_budget=2,
+                        lock=None, checkpoint=None, archive=None, policy=None)
+            evaluate(SimpleNamespace(**task))
+            result = generate([task],root/"analysis",draws=4)
+            self.assertEqual(result["rows"],4)
+            self.assertTrue((root/"analysis"/"analysis.md").is_file())
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                generate([task,task],root/"analysis",draws=4)
+
+    def test_constant_paired_crossed_difference(self):
+        left = {(s,g):1. for s in range(3) for g in "abcd"}
+        right = {key:0. for key in left}
+        result = paired_interval(left,right,100,7)
+        self.assertEqual([result[k] for k in ("difference","low","high")], [1.,1.,1.])
+
+
+if __name__ == "__main__":
+    unittest.main()

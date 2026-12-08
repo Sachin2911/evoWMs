@@ -1,0 +1,59 @@
+"""Dispatch a deterministic method/seed preparation grid on compute workers."""
+import argparse
+import itertools
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+def preparations():
+    for variant in ("A1","A2"):
+        for method,k in (("evolution",4),("random",4),("map",4),("evolution",1),("random",1)):
+            yield variant,method,k
+        yield variant,"bc",None
+    yield "A2","ccpo",None
+
+
+def directory(root, seed, variant, method, k, exact=False):
+    group = "exact" if exact else "learned"
+    label = method if k is None else f"{method}-K{k}"
+    return root / "preparations" / group / f"seed-{seed}" / variant / label
+
+
+def prepare(root, seed, variant, method, k, design, exact=False):
+    manifest = root / "splits"
+    out = directory(root,seed,variant,method,k,exact)
+    model = root / "models" / f"seed-{seed}"
+    checkpoint = model / "dynamics.pt"
+    if method != "ccpo" and not json.loads((model/"qualification/qualification.json").read_text())["qualified"]:
+        print(f"Seed {seed} failed qualification: skip dependent preparation", flush=True)
+        return
+    base = [sys.executable,"-m"]
+    common = ["--seed",str(seed),"--variant",variant,"--method",method,"--manifest",str(manifest)]
+    if k:
+        cmd = base+["experiments.fourrooms.archive",*common,"--output",str(out),
+                    "--upper-budget",str(design["upper_budget"]),"--k",str(k),"--checkpoint",str(checkpoint)]
+        if method == "map":
+            cmd.extend(["--edges",*map(str, design["map_edges"][variant])])
+        if exact:
+            cmd.append("--exact")
+    else:
+        cmd = base+["experiments.fourrooms.train_policy",*common,"--out",str(out),
+                    "--max-budget",str(design["upper_budget"])]
+        if method == "bc":
+            cmd.extend(["--dynamics",str(checkpoint)])
+    subprocess.run(cmd, check=True)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(__doc__)
+    p.add_argument("--root",type=Path,required=True)
+    p.add_argument("--seed",type=int,required=True)
+    p.add_argument("--task",type=int,required=True)
+    p.add_argument("--exact",action="store_true")
+    a = p.parse_args()
+    rows = [r for r in preparations() if not a.exact or r[2]]
+    if not 0 <= a.task < len(rows):
+        p.error("preparation index out of range")
+    prepare(a.root,a.seed,*rows[a.task],json.loads((a.root/"design.json").read_text()),exact=a.exact)
