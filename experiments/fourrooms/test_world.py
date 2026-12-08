@@ -3,8 +3,9 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from .manifests import COUNTS, generate, load_cases
-from .world import Case, Simulator, diagnostic_actions, oracle_path, sample_geometry
+from experiments.fourrooms.evidence import make_trace
+from experiments.fourrooms.manifests import COUNTS, generate, load_cases
+from experiments.fourrooms.world import Case, Simulator, diagnostic_actions, oracle_path, sample_geometry
 
 
 class FourRoomsTests(unittest.TestCase):
@@ -55,6 +56,30 @@ class FourRoomsTests(unittest.TestCase):
                              len(oracle_path(self.case,mask=(1,0))))
         finally:
             sim.close()
+
+    def test_recording_preserves_execution(self):
+        actions = diagnostic_actions(self.case, "NW")
+        for rule in ({"mask": (1, 0)}, {"budget": 2}):
+            sim = Simulator(self.case, **rule)
+            try:
+                expected = [sim.step(a) for a in actions]
+                outcome = sim.outcome
+                sim.reset()
+                observed = [sim.step(a) for a in actions]
+                trace = make_trace(case_id=self.case.geometry.id, method="witness",
+                                   training_seed=0, action_seed=0, walls=self.case.geometry.walls,
+                                   start=self.case.start, goal=self.case.goal, horizon=self.case.horizon,
+                                   actions=actions, poses=[r.pose for r in observed],
+                                   rewards=[r.reward for r in observed], **rule)
+                self.assertEqual(observed, expected)
+                self.assertEqual(outcome, sim.outcome)
+                self.assertEqual(trace["first_violation"],
+                                 next((t for t,r in enumerate(expected,1) if r.violation), None))
+                self.assertEqual(trace["return"], sum(r.reward for r in expected))
+                self.assertEqual(trace["safe_arrival"], sim.reached and not sim.violation)
+                self.assertEqual(trace["steps"][-1]["nw_exposure"], sim.exposure)
+            finally:
+                sim.close()
 
     def test_timeout_and_abstain(self):
         sim = Simulator(replace(self.case, horizon=2))
