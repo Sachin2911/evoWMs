@@ -1,5 +1,7 @@
 """Evolve and evaluate small route-cost repertoires on frozen learned graphs."""
 import argparse
+import hashlib
+import time
 import json
 import os
 from pathlib import Path
@@ -60,14 +62,22 @@ def score(weights, cases, graphs, variant, budgets):
 
 def build(args):
     cases = load_cases(args.manifest, "train", args.variant)
-    model = load_model(args.checkpoint)
-    graphs = [PoseGraph(c.geometry, model.successor) for c in cases]
+    from .evaluate import _graph
+    model = None if args.exact else load_model(args.checkpoint)
+    graphs = [_graph(c, model, args.exact) for c in cases]
     budgets = range(0, args.upper_budget + 1, 2)
     args.output.mkdir(parents=True, exist_ok=True)
     settings = {k: str(v) for k, v in vars(args).items()}
+    settings["inputs"] = {
+        "manifest": hashlib.sha256((args.manifest / "index.json").read_bytes()).hexdigest(),
+        "dynamics": "exact" if args.exact else hashlib.sha256(args.checkpoint.read_bytes()).hexdigest(),
+    }
+    start_time = time.perf_counter()
+    prior_time = 0.
     rng = np.random.default_rng(args.seed)
     members, history = [], []
-    calls = sum(g.build_calls for g in graphs)
+    build_calls = sum(g.build_calls for g in graphs)
+    calls = 0
     progress = args.output / "progress.json"
     if progress.exists():
         state = json.loads(progress.read_text())
@@ -75,6 +85,7 @@ def build(args):
             raise ValueError("archive resume configuration changed")
         members, history, calls = state["members"], state["history"], state["calls"]
         rng.bit_generator.state = state["rng"]
+        prior_time = state["seconds"]
     for n in range(len(history) + 1, args.proposals + 1):
         if n <= args.k or args.method == "random":
             weights = rng.uniform(0, 4, 16)
@@ -94,8 +105,8 @@ def build(args):
         else:
             members = retain(members, child, args.k, rng)
         history.append(dict(proposal=n, quality=quality(members), calls=calls, occupied=len(members)))
-        state = dict(settings=settings, members=members, history=history, calls=calls,
-                     rng=rng.bit_generator.state)
+        state = dict(settings=settings, members=members, history=history, calls=calls, build_predictions=build_calls,
+                     seconds=prior_time + time.perf_counter()-start_time, rng=rng.bit_generator.state)
         if n in (16, 64, 256, args.proposals):
             atomic_json(args.output / f"archive-{n}.json", state)
         atomic_json(progress, state)
@@ -111,6 +122,7 @@ def main():
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--upper-budget", type=int, required=True)
     p.add_argument("--k", type=int, choices=[1,4], required=True)
+    p.add_argument("--exact", action="store_true")
     p.add_argument("--edges", type=float, nargs=2)
     p.add_argument("--proposals", type=int, default=256)
     args = p.parse_args()

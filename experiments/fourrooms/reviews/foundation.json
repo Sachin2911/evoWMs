@@ -1,0 +1,12 @@
+{
+  "chunk": "foundations",
+  "commit": "bfaee5effb18b9be4e22c91e2393db4b0a534956",
+  "jobs": [102299, 102300, 102301],
+  "reviewer": "model lane (independent of simulator, launcher and recorder)",
+  "findings": ["test discovery imported relative modules incorrectly", "missing simulator-to-trace parity fixture"],
+  "fix": "absolute test imports and real MiniGrid A1/A2 parity assertions",
+  "checks": {"simulator_tests": 5, "recorder_tests": 4, "node": "mscluster217", "job": 102301},
+  "media": "ms run evoWMs-fr-check1-102301/media/doorway-turn; 8 frames; first violation at step 5",
+  "residual": "nonfatal imageio_ffmpeg subprocess ResourceWarnings at decoder exhaustion",
+  "disposition": "passed"
+}

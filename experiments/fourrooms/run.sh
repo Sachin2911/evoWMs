@@ -20,6 +20,7 @@ fi
 cd "$sourcedir"
 [[ "$(git rev-parse HEAD)" == "$sha" ]] || exit 3
 printf '%s\n' "$sha" > "$MS_RUN_DIR/worker-commit.txt"
+export FOURROOMS_EXPECTED_SHA="$sha"
 source /etc/profile.d/lmod.sh
 module load pytorch/pytorch-cuda13.3-ubuntu26.04-00
 req=experiments/fourrooms/requirements.txt

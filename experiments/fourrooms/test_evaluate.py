@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from .evaluate import _graph, evaluate, evaluation_rules, rollout
-from .manifests import COUNTS, generate
-from .world import Case, oracle_path, sample_geometry
+from experiments.fourrooms.evaluate import _graph, evaluate, evaluation_rules, rollout
+from experiments.fourrooms.manifests import COUNTS, generate
+from experiments.fourrooms.world import Case, oracle_path, sample_geometry
 
 
 class EvaluationTests(unittest.TestCase):

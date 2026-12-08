@@ -93,6 +93,7 @@ def qualify(cases, checkpoint, seed, output, *, pilot=False):
     provenance = {"code_revision": revision, "model_revision": digest,
                   "job_id": os.environ.get("SLURM_JOB_ID", "unspecified")}
     navigated, matched, failures = 0, 0, []
+    rendered_mismatch = False
     tmp = output / "qualification-traces.jsonl.gz.tmp"
     with gzip.open(tmp, "wt", encoding="utf-8") as traces:
         for index, case in enumerate(sorted(cases, key=lambda c: c.geometry.id)):
@@ -101,7 +102,9 @@ def qualify(cases, checkpoint, seed, output, *, pilot=False):
             navigated += int(record["base_success"])
             matched += int(record["event_agreement"])
             failed = not (record["event_agreement"] and record["base_success"])
-            if index == 0 or (failed and not failures):
+            mismatch = not record["event_agreement"]
+            if index == 0 or (failed and not failures) or (mismatch and not rendered_mismatch):
+                rendered_mismatch |= mismatch
                 for route in record["diagnostics"]:
                     # Renderer accepts in-map poses. Preserve out-of-map
                     # hallucinations in the raw forecast for diagnosis.

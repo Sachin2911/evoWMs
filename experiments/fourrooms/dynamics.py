@@ -162,7 +162,7 @@ def fit(train_cases, tune_cases, seed, output, epochs=400, patience=40):
         optimizer.load_state_dict(saved["optimizer"])
         best_state = saved["best"]
         best_epoch, best_loss = saved["best_epoch"], saved["best_loss"]
-        first_epoch = saved["epoch"] + 1
+        first_epoch = epochs if saved["halted"] else saved["epoch"] + 1
     else:
         train, train_doors = collect(train_cases, seed)
         tune, tune_doors = collect(tune_cases, seed)
@@ -182,6 +182,7 @@ def fit(train_cases, tune_cases, seed, output, epochs=400, patience=40):
             atomic_save(recovery, {
                 "spec": spec, "train": train, "tune": tune, "doorways": doorway_counts,
                 "epoch": epoch, "best_epoch": best_epoch, "best_loss": best_loss,
+                "halted": epoch + 1 == epochs or epoch - best_epoch >= patience,
                 "current": net.state_dict(), "optimizer": optimizer.state_dict(), "best": best_state
             })
         if epoch - best_epoch >= patience:
