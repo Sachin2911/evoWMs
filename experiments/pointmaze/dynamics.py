@@ -191,14 +191,44 @@ def load_model(path):
 
 def data_bank(root,seed):
     chunks,hashes=[],{}
+    common=None
+    split_by_case={}
     for i in range(SHARDS):
         path=trajectory_file(root,seed,i)
         record=json.loads(path.with_suffix(".json").read_text())
         hashes[path.name]=sha(path)
         if record["sha256"]!=hashes[path.name] or record["design"]["seed"]!=seed or record["design"]["shard"]!=i:
             raise ValueError("training trajectory provenance mismatch")
+        design={k:v for k,v in record["design"].items() if k!="shard"}
+        if common is None:
+            common=design
+        if (design!=common or not all(design.get(k) for k in ("source","manifest_sha256","train_sha256"))
+                or design["episodes"]!=EPISODES or design["trajectory_cap"]!=200
+                or record["provenance"]["commit"]!=design["source"]
+                or len(record["trajectories"])!=EPISODES):
+            raise ValueError("mixed collection revision, manifest or capped trajectory design")
         with np.load(path,allow_pickle=False) as f:
-            chunks.append({k:f[k] for k in f.files})
+            chunk={k:f[k] for k in f.files}
+        ep=chunk["episode"]
+        n=len(ep)
+        ids,counts=np.unique(ep,return_counts=True)
+        if (not np.array_equal(ids,np.arange(i*EPISODES,(i+1)*EPISODES)) or max(counts)>200
+                or np.any(np.diff(ep)<0) or n!=record["transitions"]
+                or any(chunk[k].shape!=(n,d) for k,d in (("state",4),("action",2),("after",4)))
+                or any(chunk[k].shape!=(n,) for k in ("validation","terminal"))
+                or chunk["validation"].sum()!=record["validation_transitions"]
+                or chunk["terminal"].sum()!=record["terminal_excluded"]
+                or not all(np.isfinite(chunk[k]).all() for k in ("state","action","after"))
+                or np.max(np.abs(chunk["action"]))>1.):
+            raise ValueError("invalid bounded trajectory arrays")
+        for j,(key,item) in enumerate(zip(ids,record["trajectories"],strict=True)):
+            sel=ep==key
+            val=item["validation"]
+            if (val!=(j%5==0) or split_by_case.setdefault(item["case"],val)!=val or
+                    np.any(chunk["validation"][sel]!=val) or chunk["terminal"][sel][:-1].any()
+                    or not np.array_equal(chunk["after"][sel][:-1],chunk["state"][sel][1:])):
+                raise ValueError("broken trajectory continuity or fitting/validation split")
+        chunks.append(chunk)
     return {k:np.concatenate([c[k] for c in chunks]) for k in chunks[0]},hashes
 
 
