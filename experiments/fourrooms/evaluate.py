@@ -180,13 +180,14 @@ def _graph(case, model, exact):
 
 
 def evaluate(args):
+    if args.split == "test":
+        from .grid import verify_test_task
+        verify_test_task(args)
     cases = load_cases(args.manifest, args.split, args.variant)
     if args.first < 0 or args.first >= len(cases) or (args.count is not None and args.count <= 0):
         raise ValueError("invalid geometry block")
     if args.method == "ccpo" and args.variant != "A2":
         raise ValueError("CCPO expects a threshold condition")
-    if args.split == "test" and (not args.lock or not Path(args.lock).is_file()):
-        raise ValueError("held-out evaluation requires the frozen protocol file")
     if len(set(args.action_seeds)) != len(args.action_seeds) or not args.action_seeds:
         raise ValueError("action seeds must be unique and nonempty")
     if args.method != "ccpo" and len(args.action_seeds) != 1:

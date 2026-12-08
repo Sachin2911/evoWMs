@@ -2,6 +2,8 @@
 import argparse
 import gzip
 import json
+import os
+import subprocess
 from pathlib import Path
 
 from .manifests import load_cases
@@ -19,6 +21,11 @@ def model_producer(folder):
 def build(root, stage, seeds, project="fourrooms-safety", *, preparations_only=None):
     """Whitelist the named pilot outputs, deriving producer IDs from actual workers."""
     root = Path(root).resolve()
+    if len(set(seeds)) != len(seeds) or not seeds:
+        raise ValueError("expected distinct preparation seeds")
+    available = {f"{v}-{m}" + (f"-K{k}" if k is not None else "") for v,m,k in preparations()}
+    if preparations_only and (stage != "pilot-preparations" or set(preparations_only) - available):
+        raise ValueError("unrecognized pilot preparations")
     catalogs = {"model":[], "dataset":[]}
     def add(kind, file, producer, **info):
         if not file.is_file():
@@ -85,8 +92,6 @@ def build(root, stage, seeds, project="fourrooms-safety", *, preparations_only=N
     if not picked["models"]:
         raise ValueError("empty pilot model inventory")
     save(release/"selection.json",picked)
-    import os
-    import subprocess
     here = {"commit":subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip(),
             "job":os.environ.get("SLURM_JOB_ID","manual")}
     add("dataset",release/"selection.json",here)
