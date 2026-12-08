@@ -1,9 +1,10 @@
 import tempfile
+import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from experiments.fourrooms.analysis import generate, paired_interval, recompute, summarize
+from experiments.fourrooms.analysis import generate, paired_interval, recompute, summarize, run_audits
 from experiments.fourrooms.evidence import make_trace
 
 
@@ -51,8 +52,34 @@ class AnalysisChecks(unittest.TestCase):
             result = generate([task],root/"analysis",draws=4)
             self.assertEqual(result["rows"],4)
             self.assertTrue((root/"analysis"/"analysis.md").is_file())
+            partials = root/"partials"
+            run_audits([task],None,partials,0,1)
+            reduced = generate([task],root/"reduced",partials=partials,draws=4)
+            self.assertEqual(result,reduced)
+            self.assertEqual((root/"analysis/metrics.csv").read_bytes(),(root/"reduced/metrics.csv").read_bytes())
+            receipt = next(partials.glob("*/receipt.json"))
+            meta = json.loads(receipt.read_text())
+            meta["payload"] = "corrupt digest"
+            receipt.write_text(json.dumps(meta))
+            with self.assertRaisesRegex(ValueError,"damaged analysis partial"):
+                generate([task],root/"reduced",partials=partials,draws=4)
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 generate([task,task],root/"analysis",draws=4)
+
+    def test_locked_grid_rejects_dropped_exact_diagnostic(self):
+        import json
+        from experiments.fourrooms.grid import FIELDS, task_signature, digest, encode
+        task = dict.fromkeys(FIELDS)
+        task.update(split="test", manifest="m", exact=False)
+        exact = {**task, "exact":True}
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / "protocol.json"
+            rows = [task,exact]
+            lock.write_text(json.dumps(dict(seeds=list(range(10)),
+                task_signatures=sorted(task_signature(t) for t in rows),
+                grid_sha256=digest("".join(encode(t)+"\n" for t in rows).encode()))))
+            with self.assertRaisesRegex(ValueError,"locked tasks"):
+                generate([task],tmp,lock=lock)
 
     def test_constant_paired_crossed_difference(self):
         left = {(s,g):1. for s in range(3) for g in "abcd"}

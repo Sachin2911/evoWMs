@@ -1,0 +1,7 @@
+{
+ "commits":["80b27aa","f6c897c","a1b9bff","1a9d7ee"],
+ "reviewers":{"archive":"recorder lane","policies":"dynamics lane","publisher":"recorder lane","grid":"recorder lane","gallery":"environment lane"},
+ "checks":{"102302":"21 tests passed, evaluator tests failed discovery","102304":"25 integrated tests passed after discovery fix","102323":"37 tests passed; archive-interruption and classifier early-stop recovery, teacher input digests, release reload and metric replay","102354":"42 tests passed, including immutable input and partial-grid rejection, gallery selection and checkpoint allowlists"},
+ "findings_resolved":["archive exact-transition diagnostic and input hashes","separate graph build and search work","stale cached teacher labels","qualified checkpoint and freeze accounting","infeasible abstention gallery selection","separate learned and exact coverage figures"],
+ "scope":"Approved for development execution. Judge policy competence on manifest starts before sealing held-out study."
+}

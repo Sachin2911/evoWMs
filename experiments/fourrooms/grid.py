@@ -113,6 +113,10 @@ def create(root, phase, workers=52, block=10, pilot_review=None):
     rows = list(rows_for(root,phase,failed,block))
     if len({r["output"] for r in rows}) != len(rows):
         raise ValueError("overlapping shard destinations")
+    # NFS negative directory caches can outlive a successful mkdir on another
+    # node. One coordinator establishes all parents before the array is queued.
+    for parent in sorted({Path(r["output"]).parent for r in rows}):
+        parent.mkdir(parents=True, exist_ok=True)
     groups = distribute(rows,workers)
     indices = json.dumps(groups)
     data = "".join(encode(row)+"\n" for row in rows)
@@ -124,9 +128,10 @@ def create(root, phase, workers=52, block=10, pilot_review=None):
             raise ValueError("supply reviewed development checks file with --pilot-review")
         inputs.add(Path(pilot_review).resolve())
     hashes = {str(path):file_digest(path) for path in sorted(inputs)}
+    from .timing import PROTOCOL as timing_protocol
     protocol = {
         "schema":1, "phase":phase, "commit":head(), "seeds":SEEDS if phase=="test" else [0],
-        "study_root": str(root),"qualification_failed":failed,"action_seeds":REPEATS,
+        "timing":timing_protocol,"study_root": str(root),"qualification_failed":failed,"action_seeds":REPEATS,
         "settings":json.loads((root/"design.json").read_text()),"geometry_block":block,
         "workers":len(groups), "tasks":len(rows),"input_sha256":hashes,
         "grid_sha256":digest(data.encode()),"assignments_sha256":digest(indices.encode()),

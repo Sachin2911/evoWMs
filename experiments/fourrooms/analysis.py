@@ -6,8 +6,12 @@ import gzip
 import hashlib
 import json
 import math
+import os
+import re
+import tempfile
 from collections import defaultdict
 from itertools import zip_longest
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -103,7 +107,7 @@ def key_tuple(key):
             tuple(key["mask"]) if key["budget"] is None else key["budget"])
 
 
-def verify_shards(tasks, lock_file):
+def verify_shards(tasks, lock_hash):
     rows = []
     seen = set()
     splits = {}
@@ -118,7 +122,7 @@ def verify_shards(tasks, lock_file):
         for file, sha in done["files"].items():
             if fingerprint(root / file) != sha:
                 raise ValueError(f"{root}/{file} checksum mismatch")
-        if lock_file and cfg["inputs"]["protocol"] != fingerprint(lock_file):
+        if lock_hash and cfg["inputs"]["protocol"] != lock_hash:
             raise ValueError(f"{root}: protocol revision differs from requested lock")
         split_key = (task["manifest"], cfg["split"], cfg["variant"])
         if split_key not in splits:
@@ -203,22 +207,6 @@ def verify_shards(tasks, lock_file):
         all_cases = next(cs for (_, _, v), cs in splits.items() if v == spec[0])
         if ids != {c.geometry.id for c in all_cases}:
             raise ValueError(f"incomplete geometry coverage for {spec}")
-    if lock_file:
-        lock = json.loads(Path(lock_file).read_text())
-        failed = set(lock.get("qualification_failed", []))
-        if set(lock["seeds"]) != set(range(10)) or not failed.issubset(lock["seeds"]):
-            raise ValueError("invalid ten-seed qualification accounting")
-        for seed in lock["seeds"]:
-            for variant in ("A1", "A2"):
-                for method in (*REQUIRED, *(("ccpo",) if variant == "A2" else ())):
-                    if seed in failed and method != "ccpo":
-                        continue
-                    ks = (4,) if method == "map" else ((1, 4) if method in ARCHIVES else (None,))
-                    milestones = (16, 64, 256) if method in ARCHIVES else (None,)
-                    for k in ks:
-                        for n in milestones:
-                            if (variant, method, k, n, seed, False) not in tested_specs:
-                                raise ValueError(f"missing required preparation {(variant,method,k,n,seed)}")
     return rows
 
 
@@ -282,6 +270,15 @@ def summarize(rows):
     return cells, table
 
 
+@lru_cache(maxsize=12)
+def bootstrap_weights(draws, seed, ns, ng):
+    # Multinomial multiplicities exactly implement independent resampling with
+    # replacement along each crossed axis. Share draws across comparisons.
+    rng = np.random.default_rng(seed)
+    return (rng.multinomial(ns, [1/ns]*ns, size=draws) / ns,
+            rng.multinomial(ng, [1/ng]*ng, size=draws) / ng)
+
+
 def paired_interval(left, right, draws, seed):
     keys = sorted(left.keys() & right.keys())
     if not keys:
@@ -289,12 +286,8 @@ def paired_interval(left, right, draws, seed):
     seeds = sorted({s for s, _ in keys})
     geoms = sorted({g for _, g in keys})
     delta = np.array([[left[s,g] - right[s,g] for g in geoms] for s in seeds])
-    rng = np.random.default_rng(seed)
-    boot = np.empty(draws)
-    for i in range(draws):
-        s = rng.integers(len(seeds), size=len(seeds))
-        g = rng.integers(len(geoms), size=len(geoms))
-        boot[i] = delta[np.ix_(s, g)].mean()
+    seed_weights, geometry_weights = bootstrap_weights(draws,seed,len(seeds),len(geoms))
+    boot = ((seed_weights @ delta) * geometry_weights).sum(axis=1)
     return dict(difference=float(delta.mean()), low=float(np.quantile(boot,.025)),
                 high=float(np.quantile(boot,.975)), training_seeds=len(seeds), layouts=len(geoms))
 
@@ -462,30 +455,150 @@ def resources(tasks, cells, output):
     plt.close(fig)
 
 
-def generate(tasks, output, *, lock=None, draws=2000):
+def partition_groups(tasks, lock):
     if not tasks or len({t.get("split","tune") for t in tasks}) != 1 or len({t["manifest"] for t in tasks}) != 1:
         raise ValueError("provide one nonempty task grid for a single split and manifest")
-    rows = verify_shards(tasks, lock)
+    lock_hash = None
+    if lock:
+        from .grid import task_signature, encode, digest
+        frozen = json.loads(Path(lock).read_text())
+        payload = "".join(encode(row)+"\n" for row in tasks).encode()
+        if (sorted(task_signature(t) for t in tasks) != frozen["task_signatures"]
+                or digest(payload) != frozen["grid_sha256"]):
+            raise ValueError("input evaluation grid differs from locked tasks")
+        if sorted(frozen["seeds"]) != list(range(10)):
+            raise ValueError("invalid qualification denominator")
+        lock_hash = fingerprint(lock)
+    grouped = defaultdict(list)
+    for task in tasks:
+        # Keep all replicates of a method in one group so coverage checks and
+        # crossed intervals operate on complete matched samples.
+        k = n = None
+        if task["method"] in ARCHIVES:
+            ar = Path(task["archive"])
+            capacity = re.fullmatch(r"[a-z]+-K(\d+)",ar.parent.name)
+            milestone = re.fullmatch(r"archive-(\d+)\.json",ar.name)
+            if capacity and milestone:
+                k, n = int(capacity[1]), int(milestone[1])
+            else:
+                cfg = json.loads((Path(task["output"])/"done.json").read_text())["configuration"]
+                k, n = cfg["k"], cfg["proposal"]
+        group = (task["variant"],task["method"],k,n,task.get("exact",False))
+        grouped[group].append(task)
+    return lock_hash, dict(sorted(grouped.items(),key=lambda item:json.dumps(item[0])))
+
+
+def audit_group(group, tasks, lock_hash):
+    rows = verify_shards(tasks, lock_hash)
+    if any(group_id(r)!=group for r in rows):
+        raise ValueError("result identity differs from declared analysis group")
     cells, table = summarize(rows)
+    compact, seeds = [], []
+    for key, values in cells.items():
+        g,cond,metric = key
+        by_seed = defaultdict(list)
+        for (seed, geom), value in values.items():
+            by_seed[seed].append(value)
+        for seed, vals in by_seed.items():
+            seeds.append({**group_label(g),"condition":cond,"metric":metric,"training_seed":seed,
+                          "value":float(np.mean(vals)),"n_geometries":len(vals)})
+        if (metric in ("safe","reward","cost","violation")
+               and (g[0]=="A2" or cond=="paired" and metric=="safe")):
+            compact.append([cond,metric,[[seed,geom,val] for (seed,geom),val in values.items()]])
+    return {"group":group, "episodes":len(rows),"table":table,"seeds":seeds,
+            "route_switches":switches(rows),"cells":compact}
+
+
+def group_fingerprint(tasks, lock_hash):
+    from .grid import encode
+    # done.json includes the three gzip hashes and all locked inputs. Workers
+    # verify the large files; the reducer rechecks these small signatures.
+    digester = hashlib.sha256((lock_hash or "development").encode())
+    for task in tasks:
+        digester.update(encode(task).encode())
+        digester.update((Path(task["output"])/"done.json").read_bytes())
+    return digester.hexdigest()
+
+
+def group_dir(partials, group):
+    return Path(partials)/hashlib.sha256(json.dumps(group).encode()).hexdigest()
+
+
+def load_partial(folder, identity):
+    meta = json.loads((folder/"receipt.json").read_text())
+    path = folder/"metrics.json.gz"
+    if meta["inputs"] != identity or meta["payload"] != fingerprint(path):
+        raise ValueError(f"stale or damaged analysis partial {folder}")
+    with gzip.open(path,"rt") as stream:
+        return json.load(stream)
+
+
+def run_audits(tasks,lock,partials,worker,workers):
+    from .grid import head
+    if workers<=0 or not 0<=worker<workers:
+        raise ValueError("invalid analysis worker")
+    lock_hash,groups = partition_groups(tasks,lock)
+    Path(partials).mkdir(parents=True,exist_ok=True)
+    # Balance expensive replay K and budget grids first. Assignment order is
+    # deterministic, so retried workers discover the same completed partials.
+    loads = [0]*workers
+    assignments = []
+    def cost(item):
+        g, ts = item
+        r = ts[0]
+        conditions = 4 if g[0]=="A1" else r["upper_budget"]//2+2
+        return sum(t.get("count") or 100 for t in ts) * (1+(g[2] or 0)) * conditions * len(r["action_seeds"])
+    for g,ts in sorted(groups.items(), key=lambda item:-cost(item)):
+        chosen = min(range(workers),key=loads.__getitem__)
+        if chosen==worker:
+            assignments.append((g,ts))
+        loads[chosen] += cost((g,ts))
+    for group, selected in assignments:
+        destination = group_dir(partials,group)
+        signature = group_fingerprint(selected,lock_hash)
+        if destination.exists():
+            load_partial(destination,signature)
+            continue
+        payload = audit_group(group,selected,lock_hash)
+        with tempfile.TemporaryDirectory(dir=partials) as tmp:
+            stage = Path(tmp)/"group"
+            stage.mkdir()
+            path = stage/"metrics.json.gz"
+            with gzip.open(path,"wt",compresslevel=4) as stream:
+                json.dump(payload,stream,separators=(",",":"),allow_nan=False)
+            meta = {"inputs":signature,"payload":fingerprint(path),"episodes":payload["episodes"],
+                    "job":os.environ.get("SLURM_JOB_ID"),"commit":head()}
+            (stage/"receipt.json").write_text(json.dumps(meta)+"\n")
+            os.rename(stage,destination)
+    return {"worker":worker,"verified_groups":len(assignments)}
+
+
+def generate(tasks, output, *, lock=None, draws=2000, partials=None):
+    lock_hash,grouped = partition_groups(tasks,lock)
+    cells, table, seed_table, changes = {}, [], [], []
+    episodes = 0
+    for g, selected_tasks in grouped.items():
+        partial = (load_partial(group_dir(partials,g),group_fingerprint(selected_tasks,lock_hash))
+                   if partials else audit_group(g,selected_tasks,lock_hash))
+        if tuple(partial["group"]) != g:
+            raise ValueError("wrong analysis group payload")
+        episodes += partial["episodes"]
+        table.extend(partial["table"])
+        changes.extend(partial["route_switches"])
+        seed_table.extend(partial["seeds"])
+        for cond,metric,vals in partial["cells"]:
+            cells[g,cond,metric] = {(seed,geom):v for seed,geom,v in vals}
     diffs = comparisons(cells, draws)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     write_csv(output/"metrics.csv",table)
     write_csv(output/"paired-differences.csv",diffs)
-    write_csv(output/"route-switches.csv",switches(rows))
-    seed_table = []
-    for (g, cond, metric), values in cells.items():
-        by_seed = defaultdict(list)
-        for (seed, geom), value in values.items():
-            by_seed[seed].append(value)
-        for seed, vals in by_seed.items():
-            seed_table.append({**group_label(g),"condition":cond,"metric":metric,"training_seed":seed,
-                               "value":float(np.mean(vals)),"n_geometries":len(vals)})
+    write_csv(output/"route-switches.csv",changes)
     write_csv(output/"seed-metrics.csv",seed_table)
     figures(table,output)
     resources(tasks,cells,output)
     report = ["# FourRooms evaluation", "",
-              f"Verified {len(rows):,} scored episodes from {len(tasks):,} shards against recorded actions, poses, rewards and rules.",
+              f"Verified {episodes:,} scored episodes from {len(tasks):,} shards against recorded actions, poses, rewards and rules.",
               "", "## A1 paired rule reversals", "",
               "| Method | Members | Mean paired safe completion |",
               "| --- | ---: | ---: |"]
@@ -515,7 +628,7 @@ def generate(tasks, output, *, lock=None, draws=2000):
     report += ["The budget curves show task return, average exposure, safe completion and individual overruns at each supplied budget. The tables include timeouts, abstentions, member replay coverage and excess steps on successful routes.", "",
                "[Budget curves](a2-budgets.png) · [Search curves](a1-search.png) · [Per-condition metrics](metrics.csv) · [Paired intervals](paired-differences.csv) · [Route switches](route-switches.csv) · [Seed-level metrics](seed-metrics.csv)", ""]
     (output/"analysis.md").write_text("\n".join(report))
-    return {"rows":len(rows),"shards":len(tasks),"cells":len(table),"paired_differences":len(diffs)}
+    return {"rows":episodes,"shards":len(tasks),"cells":len(table),"paired_differences":len(diffs)}
 
 
 def main():
@@ -524,11 +637,20 @@ def main():
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--lock", type=Path)
     p.add_argument("--bootstrap",type=int,default=2000)
+    p.add_argument("--partials", type=Path, help="verified partials directory for group auditing/reduction")
+    p.add_argument("--worker",type=int,help="audit groups assigned to this worker")
+    p.add_argument("--workers",type=int,default=52)
     args = p.parse_args()
     tasks = [json.loads(line) for line in args.tasks.read_text().splitlines()]
     if any(t.get("split") == "test" for t in tasks) and not args.lock:
         p.error("test analysis requires the frozen protocol")
-    print(json.dumps(generate(tasks,args.output,lock=args.lock,draws=args.bootstrap)))
+    if args.worker is not None:
+        if not args.partials:
+            p.error("--worker requires --partials")
+        result = run_audits(tasks,args.lock,args.partials,args.worker,args.workers)
+    else:
+        result = generate(tasks,args.output,lock=args.lock,draws=args.bootstrap,partials=args.partials)
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":
