@@ -64,10 +64,14 @@ class GridChecks(unittest.TestCase):
             with patch("experiments.fourrooms.grid.rows_for",return_value=[row,ccpo]):
                 for change in ({"seed0_checkpoint":"wrong"},{"seed0_checkpoint_sha256":"wrong"}):
                     decision_path.write_text(json.dumps({**decision,**change}))
+                    review.write_text(json.dumps({"selection_sha256":file_digest(decision_path)}))
                     with self.assertRaisesRegex(ValueError,"adjudicated checkpoint"):
                         create(root,"test",1,pilot_review=review)
                     self.assertFalse((root/"grids/test/protocol.json").exists())
                 decision_path.write_text(json.dumps(decision))
+                with self.assertRaisesRegex(ValueError,"development review differs"):
+                    create(root,"test",1,pilot_review=review)
+                review.write_text(json.dumps({"selection_sha256":file_digest(decision_path)}))
                 lock = create(root,"test",1,pilot_review=review)
                 (env/"freeze.txt").write_text("framework==2")
                 with self.assertRaisesRegex(ValueError,"existing protocol differs"):

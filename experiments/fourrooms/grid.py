@@ -133,6 +133,9 @@ def create(root, phase, workers=52, block=10, pilot_review=None):
     hashes = {str(path):file_digest(path) for path in sorted(inputs)}
     if phase == "test":
         decision = json.loads(selection.read_text())
+        adjudication = json.loads(Path(pilot_review).read_text())
+        if adjudication.get("selection_sha256") != hashes[str(selection)]:
+            raise ValueError("development review differs from the signed CCPO selection")
         expected = str(directory(root,0,"A2","ccpo",None)/"policy.pt")
         routed = {r["policy"] for r in rows if r["method"]=="ccpo" and r["seed"]==0}
         if (routed != {expected} or decision["seed0_checkpoint"] != expected
