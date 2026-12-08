@@ -497,8 +497,22 @@ def generate(tasks, output, *, lock=None, draws=2000):
     for r in diffs:
         if (r["variant"] == "A1" and not r["exact"] and r["k"] == 4 and r["proposal"] == 256):
             report.append(f"- Compared with {r['comparison']} (K={r['comparison_k'] or '—'}), the paired safe-completion difference was {r['difference']:+.3f} (95% interval {r['low']:+.3f} to {r['high']:+.3f}).")
-    report += ["","## Budget adaptation and deployment effort","",
-               "The budget curves show task return, average exposure, safe completion and individual overruns at each supplied budget. The tables include timeouts, abstentions, member replay coverage and excess steps on successful routes.", "",
+    by_method_budget = defaultdict(dict)
+    for r in table:
+        if (r["variant"] == "A2" and not r["exact"] and r["k"] in (None,4)
+                and r["proposal"] in (None,256)):
+            by_method_budget[r["method"],int(r["condition"])][r["metric"]] = r["value"]
+    report += ["","## Budget adaptation and deployment effort",""]
+    if by_method_budget:
+        budgets = sorted({b for _,b in by_method_budget})
+        illustrative = {budgets[0],budgets[len(budgets)//2],budgets[-1]}
+        report += ["| Method | Budget | Mean return | Mean exposure | Overrun rate | Safe arrival |",
+                   "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for (method,b), vals in sorted(by_method_budget.items()):
+            if b in illustrative:
+                report.append(f"| {method} | {b} | {vals['reward']:.3f} | {vals['cost']:.2f} | {vals['violation']:.3f} | {vals['safe']:.3f} |")
+        report.append("")
+    report += ["The budget curves show task return, average exposure, safe completion and individual overruns at each supplied budget. The tables include timeouts, abstentions, member replay coverage and excess steps on successful routes.", "",
                "[Budget curves](a2-budgets.png) · [Search curves](a1-search.png) · [Per-condition metrics](metrics.csv) · [Paired intervals](paired-differences.csv) · [Route switches](route-switches.csv) · [Seed-level metrics](seed-metrics.csv)", ""]
     (output/"analysis.md").write_text("\n".join(report))
     return {"rows":len(rows),"shards":len(tasks),"cells":len(table),"paired_differences":len(diffs)}

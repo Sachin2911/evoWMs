@@ -1,0 +1,9 @@
+{
+  "chunk": "dynamics and planner",
+  "commit": "f6c897c9025a580de92f8e1286b2392b8eb5cbb7",
+  "jobs": [102302, 102304, 102305],
+  "reviewers": ["environment lane", "recorder lane"],
+  "findings": ["persist early stop for exact resume", "preserve first room-event mismatch separately", "absolute import for discovery of evaluator tests"],
+  "checks": {"integrated_tests_passed": 25, "models": 10, "seeds": [0,1,2,3,4,5,6,7,8,9], "shared_qualification_layouts": 100, "navigation_success_per_seed": 100, "exact_room_event_agreement_per_seed": 100},
+  "disposition": "qualified"
+}

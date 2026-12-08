@@ -1,6 +1,7 @@
 """Dispatch a deterministic method/seed preparation grid on compute workers."""
 import argparse
-import itertools
+import os
+import time
 import json
 import subprocess
 import sys
@@ -43,7 +44,14 @@ def prepare(root, seed, variant, method, k, design, exact=False):
                     "--max-budget",str(design["upper_budget"])]
         if method == "bc":
             cmd.extend(["--dynamics",str(checkpoint)])
+    start = time.perf_counter()
     subprocess.run(cmd, check=True)
+    producer = {"commit": subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
+                "job": os.environ["SLURM_JOB_ID"], "task": os.environ.get("MS_TASK_ID"),
+                "attempt_seconds": time.perf_counter()-start}
+    tmp = out / "producer.tmp"
+    tmp.write_text(json.dumps(producer))
+    os.replace(tmp,out / "producer.json")
 
 
 if __name__ == "__main__":
