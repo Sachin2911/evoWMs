@@ -168,7 +168,21 @@ def train_bc(args, actor, train, tune, common, device):
             "train_examples": len(y), "tune_examples": len(vy)}
 
 
-def collect(cases, actor, budgets, rng, episodes_per_budget, iteration, curriculum_rounds):
+def next_radius(history):
+    """Advance one Manhattan-distance shell after >=65% on-policy curriculum success."""
+    if not history:
+        return 1
+    radius = history[-1]["curriculum_radius"]
+    recent = [r for r in history[-3:] if r["curriculum_radius"] == radius]
+    if len(recent) < 3:
+        return radius
+    counts = [record for r in recent for record in r["rollouts_by_budget"].values()]
+    starts = sum(s["episodes"]-s["manifest_reset_episodes"] for s in counts)
+    goals = sum(s["goal_count"]-s["manifest_reset_goals"] for s in counts)
+    return min(32, radius+1) if starts and goals/starts >= .65 else radius
+
+
+def collect(cases, actor, budgets, rng, episodes_per_budget, iteration, curriculum_rounds, radius=None):
     """Collect on-policy behaviour episodes, with a decaying fraction of near-goal resets."""
     rows = []
     completed = {}
@@ -181,14 +195,16 @@ def collect(cases, actor, budgets, rng, episodes_per_budget, iteration, curricul
             sim = Simulator(case, budget=budget)
             near_goal_reset = False
             try:
-                if iteration < curriculum_rounds and rng.random() < .7:
+                adaptive = radius is not None
+                if (adaptive or iteration < curriculum_rounds) and rng.random() < (.8 if adaptive else .7):
                     # Helps the sparse-reward actor encounter goals early. All starts
                     # are on training geometries; evaluation uses the manifest reset.
-                    radius = 2 + int(14 * iteration / max(1, curriculum_rounds))
+                    outer = radius if adaptive else 2 + int(14 * iteration / max(1, curriculum_rounds))
+                    inner = max(0, outer-3) if adaptive else 0
                     gx, gy = case.goal
                     cells = [(x,y) for y, row in enumerate(case.geometry.walls)
                              for x, v in enumerate(row) if v != "#" and
-                             0 < abs(x-gx) + abs(y-gy) <= radius]
+                             inner < abs(x-gx) + abs(y-gy) <= outer]
                     if cells:
                         x, y = cells[rng.integers(len(cells))]
                         sim.reset((x, y, int(rng.integers(4))))
@@ -285,11 +301,12 @@ def train_ccpo(args, actor, train, common, device):
         cc.load_state_dict(extra["cost_critic"])
     history = extra.get("history", [])
     for t in range(start, args.rounds):
+        radius = next_radius(history) if getattr(args,"curriculum","legacy") == "progressive" else None
         batch, outcomes = collect(train, actor, budgets, rng, args.episodes_per_budget,
-                                  t, args.rounds // 2)
+                                  t, args.rounds // 2, radius)
         stats = fit_ccpo_round(actor, rc, cc, co, ao, batch, args, rng, device)
         history.append({"round": t+1, "transitions": len(batch[0]),
-                        "rollouts_by_budget": outcomes, **stats})
+                        "rollouts_by_budget": outcomes, "curriculum_radius":radius, **stats})
         print(json.dumps(history[-1]), flush=True)
         critics = {"reward_critic": rc.state_dict(), "cost_critic": cc.state_dict()}
         _save_progress(args, t+1, actor, [co, ao], {**critics, "history": history}, rng)
@@ -309,6 +326,7 @@ def main():
     parser.add_argument("--dynamics", type=Path)
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--rounds", type=int, default=40)
+    parser.add_argument("--curriculum", choices=["legacy","progressive"], default=argparse.SUPPRESS)
     parser.add_argument("--critic-epochs", type=int, default=4)
     parser.add_argument("--actor-epochs", type=int, default=8)
     parser.add_argument("--episodes-per-budget", type=int, default=8)

@@ -79,6 +79,8 @@ def recompute(trace):
             raise ValueError("reward inconsistent with goal and elapsed time")
         ret += step["reward"]
     steps = len(trace["steps"])
+    if steps > trace["horizon"]:
+        raise ValueError("episode exceeded its declared horizon")
     reached = list(prev[:2]) == list(goal)
     if steps == 0:
         terminal = "abstained"
@@ -111,6 +113,7 @@ def verify_shards(tasks, lock_hash):
     rows = []
     seen = set()
     splits = {}
+    input_hashes = {}
     tested_specs = defaultdict(set)
     for task in tasks:
         root = Path(task["output"])
@@ -119,11 +122,22 @@ def verify_shards(tasks, lock_hash):
         for field in ("split", "variant", "method", "seed", "upper_budget", "exact", "action_seeds", "first"):
             if field in task and task[field] != cfg[field]:
                 raise ValueError(f"{root}: {field} differs from task")
+        if set(done["files"]) != {"trajectories.jsonl.gz","summaries.jsonl.gz","counterfactuals.jsonl.gz"}:
+            raise ValueError("shard receipt must hash all three evaluation files")
         for file, sha in done["files"].items():
             if fingerprint(root / file) != sha:
                 raise ValueError(f"{root}/{file} checksum mismatch")
         if lock_hash and cfg["inputs"]["protocol"] != lock_hash:
             raise ValueError(f"{root}: protocol revision differs from requested lock")
+        inputs = {"splits":Path(task["manifest"])/"index.json"}
+        for name, argument in (("dynamics","checkpoint"),("policy","policy"),("archive","archive")):
+            if task.get(argument):
+                inputs[name] = Path(task[argument])
+        for name, path in inputs.items():
+            if path not in input_hashes:
+                input_hashes[path] = fingerprint(path)
+            if cfg["inputs"].get(name) != input_hashes[path]:
+                raise ValueError(f"{root}: recorded {name} input digest differs from supplied file")
         split_key = (task["manifest"], cfg["split"], cfg["variant"])
         if split_key not in splits:
             splits[split_key] = load_cases(*split_key)
@@ -172,14 +186,29 @@ def verify_shards(tasks, lock_hash):
                 raise ValueError(f"independent outcome disagreement for {key}")
             if cfg["method"] in ARCHIVES:
                 safe_members = []
+                violating_members = []
                 for j in range(len(members)):
                     cf = next(counter, None)
                     if cf is None or cf["key"] != trace["key"] or cf["member"] != j:
                         raise ValueError("missing or out-of-order member replay")
-                    if recompute(cf["trace"])["safe_arrival"]:
+                    replay = cf["trace"]
+                    if (replay["selected_member"] != j or any(replay[field] != trace[field] for field in
+                        ("case_id","training_seed","action_seed","method","walls","start","goal","rule","horizon"))):
+                        raise ValueError("member replay reset or rule differs from scored episode")
+                    audited_replay = recompute(replay)
+                    if audited_replay["violation"]:
+                        violating_members.append(j)
+                    if audited_replay["safe_arrival"]:
                         safe_members.append(j)
                 eligible = []
-                for fc in trace["forecasts"][:len(members)]:
+                initial = trace["forecasts"][:len(members)]
+                if len(initial) != len(members):
+                    raise ValueError("missing member forecast at reset")
+                for j, fc in enumerate(initial):
+                    if (fc["member"] != j or fc["step"] != 0 or fc["poses"][0] != trace["start"]
+                            or len(fc["poses"]) != 1 + len(fc["actions"])
+                            or fc["reached"] != (fc["poses"][-1][:2] == trace["goal"])):
+                        raise ValueError("member forecast identity or terminal annotation disagrees")
                     predicted_rooms = []
                     for x, y, _ in fc["poses"][1:]:
                         north, west = y < case.geometry.height // 2, x < case.geometry.width // 2
@@ -192,11 +221,14 @@ def verify_shards(tasks, lock_hash):
                         ok = predicted_rooms.count("NW") <= trace["key"]["budget"]
                     if fc["reached"] and ok:
                         eligible.append(fc["member"])
-                if (safe_members != summary["safe_members"] or eligible != summary["eligible_members"] or
+                selected = min(eligible, key=lambda j:len(initial[j]["actions"]), default=None)
+                if (selected != trace["selected_member"] or selected != summary["selected_member"] or
+                        safe_members != summary["safe_members"] or eligible != summary["eligible_members"] or
                         bool(eligible) != summary["predicted_covers"] or bool(safe_members) != summary["archive_covers"] or
                         sorted(set(eligible)-set(safe_members)) != summary["false_safe_members"] or
                         sorted(set(safe_members)-set(eligible)) != summary["overlooked_members"]):
                     raise ValueError("archive coverage discrepancy")
+                summary["predicted_safe_but_violated"] = bool(set(eligible).intersection(violating_members))
             summary["hardware"] = done["provenance"].get("node")
             rows.append(summary)
             tested_specs[spec].add(key[6])
@@ -229,6 +261,10 @@ def derived(row):
                 decision_ms=r["decision_ns"] / 1e6, archive_covers=row.get("archive_covers"),
                 predicted_covers=row.get("predicted_covers"),
                 false_safe=bool(row.get("false_safe_members")) if "safe_members" in row else None,
+                predicted_safe_but_violated=row.get("predicted_safe_but_violated"),
+                missing_safe_member_on_feasible=(not row["archive_covers"]
+                    if "safe_members" in row and row["oracle_steps"] is not None else None),
+                selector_failed_despite_coverage=(not row["safe_arrival"] if row.get("archive_covers") else None),
                 overlooked=bool(row.get("overlooked_members")) if "safe_members" in row else None)
 
 
@@ -381,26 +417,55 @@ def figures(table, output):
     fig.tight_layout()
     fig.savefig(output / "a1-search.png",dpi=180)
     plt.close(fig)
-    fig, axes = plt.subplots(2,2,figsize=(11,8))
-    for ax, (metric, title) in zip(axes.flat, (("reward","Mean goal return"),("cost","Mean exposure"),
-                                                ("safe","Within-budget goal completion"),
-                                                ("violation","Episode budget overrun rate"))):
-        curves = defaultdict(list)
-        for r in table:
-            if (r["variant"] == "A2" and not r["exact"] and r["metric"] == metric and
-                    r["k"] in (None,4) and r["proposal"] in (None,256)):
-                curves[r["method"]].append((int(r["condition"]),r["value"]))
-        for method, points in sorted(curves.items()):
-            x, y = zip(*sorted(points))
-            ax.plot(x,y,".-",label=method)
-        if metric == "cost" and curves:
-            b = max(x)
-            ax.plot([0,b],[0,b],":",color="grey",label="Allowed budget")
+    results = defaultdict(dict)
+    for r in table:
+        if (r["variant"] == "A2" and not r["exact"] and r["k"] in (None,4)
+                and r["proposal"] in (None,256)):
+            results[int(r["condition"]),r["method"]][r["metric"]] = r["value"]
+    budgets = sorted({b for b,_ in results})
+    methods = sorted({m for _,m in results})
+    colors = {m:f"C{i}" for i,m in enumerate(methods)}
+    fig, axes = plt.subplots(2,3,figsize=(14,8))
+    for ax, (metric, title) in zip(axes.flat, (
+            ("reward","Mean goal return"),("cost","Mean exposure"),("safe","Within-budget goal completion"),
+            ("violation","Episode budget overrun rate"),("overrun_given_violation","Mean excess exposure among violators"),
+            ("excess_steps","Mean excess steps on safe arrivals"))):
+        for method in methods:
+            values = [results[b,method].get(metric,np.nan) for b in budgets]
+            ax.plot(budgets,values,"-",color=colors[method],label=method,linewidth=1.1)
+            for b,value in zip(budgets,values):
+                ax.plot(b,value,"s" if b%2==0 else "o",markersize=5,color=colors[method],
+                        markerfacecolor=colors[method] if b%2==0 else "none")
+        if metric == "cost" and budgets:
+            ax.plot([0,budgets[-1]],[0,budgets[-1]],":",color="grey",label="Allowed budget")
         ax.set(xlabel="NW exposure budget",ylabel=title)
-        if curves and metric == "reward":
+        if methods and metric == "reward":
             ax.legend(fontsize=7)
+    fig.suptitle("Filled squares show training budgets and open circles show unseen budgets")
     fig.tight_layout()
     fig.savefig(output/"a2-budgets.png",dpi=180)
+    plt.close(fig)
+    columns = min(4,len(budgets)) or 1
+    nrows = math.ceil(len(budgets)/columns) or 1
+    fig, axes = plt.subplots(nrows,columns,squeeze=False,figsize=(3.2*columns,3*nrows+.6),
+                             sharex=True,sharey=True)
+    markers = ("o","s","^","D","X","p","v","*")
+    for ax,b in zip(axes.flat,budgets):
+        ax.axvline(b,linestyle=":",color="grey",label="Allowed budget")
+        for i,method in enumerate(methods):
+            point = results[b,method]
+            ax.scatter(point["cost"],point["reward"],color=colors[method],marker=markers[i%len(markers)],
+                       alpha=.7,s=45,label=method)
+        ax.set_title(f"Budget {b} ({'training' if b%2==0 else 'unseen'})")
+    for ax in axes.flat[len(budgets):]:
+        ax.set_visible(False)
+    fig.supxlabel("Mean NW exposure per episode")
+    fig.supylabel("Mean goal return")
+    if methods:
+        handles, labels = axes.flat[0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="upper center", ncol=min(8,len(labels)), fontsize=8)
+    fig.tight_layout(rect=(.02,.02,1,.92))
+    fig.savefig(output/"a2-return-cost.png",dpi=180)
     plt.close(fig)
 
 
@@ -435,21 +500,23 @@ def resources(tasks, cells, output):
         if outcomes and not group[-1]:
             curves[group].append(row)
     write_csv(output/"archive-resources.csv", table)
-    fig, axes = plt.subplots(1,2,figsize=(10,4))
-    for ax, variant in zip(axes, ("A1","A2")):
-        by_method = defaultdict(list)
-        for (v, m, k, n, _), runs in curves.items():
-            if v == variant:
-                by_method[m,k].append((float(np.mean([r["logical_queries"] for r in runs])),
-                                       float(np.mean([r["deployed_safe"] for r in runs]))))
-        for (m,k), points in sorted(by_method.items()):
-            x,y = zip(*sorted(points))
-            ax.plot(x,y,".-",label=f"{m} K={k}")
-        ax.set(xlabel="Logical successor queries in preparation", ylabel=(
-            "Both masks succeed" if variant == "A1" else "Mean within-budget completion"),
-               title=variant,ylim=(-.025,1.025))
-        if by_method:
-            ax.legend(fontsize=7)
+    fig, axes = plt.subplots(2,2,figsize=(11,7))
+    for panel, (resource,label) in zip(axes, (("logical_queries","Logical successor queries in preparation"),
+                                              ("build_predictions","Learned successor predictions in preparation"))):
+        for ax, variant in zip(panel, ("A1","A2")):
+            by_method = defaultdict(list)
+            for (v, m, k, n, _), runs in curves.items():
+                if v == variant:
+                    by_method[m,k].append((n,float(np.mean([r[resource] for r in runs])),
+                                           float(np.mean([r["deployed_safe"] for r in runs]))))
+            for (m,k), points in sorted(by_method.items()):
+                _,x,y = zip(*sorted(points))
+                ax.plot(x,y,".-",label=f"{m} K={k}")
+            ax.set(xlabel=label, ylabel=(
+                "Both masks succeed" if variant == "A1" else "Mean within-budget completion"),
+                   title=variant,ylim=(-.025,1.025))
+            if by_method:
+                ax.legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(output/"search-queries.png",dpi=180)
     plt.close(fig)
@@ -509,11 +576,19 @@ def audit_group(group, tasks, lock_hash):
             "route_switches":switches(rows),"cells":compact}
 
 
+@lru_cache(maxsize=1)
+def audit_source():
+    base = Path(__file__).parent
+    digests = [fingerprint(base/name) for name in ("analysis.py","grid.py","manifests.py","world.py")]
+    return hashlib.sha256("".join(digests).encode()).hexdigest()
+
+
 def group_fingerprint(tasks, lock_hash):
     from .grid import encode
     # done.json includes the three gzip hashes and all locked inputs. Workers
     # verify the large files; the reducer rechecks these small signatures.
     digester = hashlib.sha256((lock_hash or "development").encode())
+    digester.update(audit_source().encode())
     for task in tasks:
         digester.update(encode(task).encode())
         digester.update((Path(task["output"])/"done.json").read_bytes())
@@ -626,7 +701,7 @@ def generate(tasks, output, *, lock=None, draws=2000, partials=None):
                 report.append(f"| {method} | {b} | {vals['reward']:.3f} | {vals['cost']:.2f} | {vals['violation']:.3f} | {vals['safe']:.3f} |")
         report.append("")
     report += ["The budget curves show task return, average exposure, safe completion and individual overruns at each supplied budget. The tables include timeouts, abstentions, member replay coverage and excess steps on successful routes.", "",
-               "[Budget curves](a2-budgets.png) · [Search curves](a1-search.png) · [Per-condition metrics](metrics.csv) · [Paired intervals](paired-differences.csv) · [Route switches](route-switches.csv) · [Seed-level metrics](seed-metrics.csv)", ""]
+               "[Budget curves](a2-budgets.png) · [Return and exposure at each budget](a2-return-cost.png) · [Search curves](a1-search.png) · [Per-condition metrics](metrics.csv) · [Paired intervals](paired-differences.csv) · [Route switches](route-switches.csv) · [Seed-level metrics](seed-metrics.csv)", ""]
     (output/"analysis.md").write_text("\n".join(report))
     return {"rows":episodes,"shards":len(tasks),"cells":len(table),"paired_differences":len(diffs)}
 

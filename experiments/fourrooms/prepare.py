@@ -8,6 +8,13 @@ import sys
 from pathlib import Path
 
 
+SCHEDULES = {
+    "original": [],
+    "long": ["--rounds", "120", "--episodes-per-budget", "16"],
+    "progressive": ["--rounds", "120", "--episodes-per-budget", "16", "--curriculum", "progressive"],
+}
+
+
 def preparations():
     for variant in ("A1","A2"):
         for method,k in (("evolution",4),("random",4),("map",4),("evolution",1),("random",1)):
@@ -17,6 +24,12 @@ def preparations():
 
 
 def directory(root, seed, variant, method, k, exact=False):
+    if method == "ccpo" and (root/"ccpo-sensitivity/selection.json").is_file():
+        chosen = json.loads((root/"ccpo-sensitivity/selection.json").read_text())["chosen"]
+        if chosen not in SCHEDULES:
+            raise ValueError("unknown adjudicated CCPO schedule")
+        if chosen != "original":
+            return root/"ccpo-sensitivity"/chosen/f"seed-{seed}"
     group = "exact" if exact else "learned"
     label = method if k is None else f"{method}-K{k}"
     return root / "preparations" / group / f"seed-{seed}" / variant / label
@@ -44,6 +57,8 @@ def prepare(root, seed, variant, method, k, design, exact=False):
                     "--max-budget",str(design["upper_budget"])]
         if method == "bc":
             cmd.extend(["--dynamics",str(checkpoint)])
+        else:
+            cmd.extend(SCHEDULES.get(out.parent.name, []))
     start = time.perf_counter()
     subprocess.run(cmd, check=True)
     producer = {"commit": subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),

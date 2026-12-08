@@ -162,6 +162,8 @@ def reduce(root):
         if result["protocol_sha256"] != signature or result["worker"] != worker:
             raise ValueError("timing protocol mismatch")
         hw = result["hardware"]
+        if hw.get("commit") != lock["commit"] or not hw.get("job") or not hw.get("node"):
+            raise ValueError("timing producer revision, job or node differs from the protocol")
         if hw["threads"] != 1 or hw["partition"] != "batch":
             raise ValueError("timing hardware or threading setup differs")
         hardware_models.add(hw["cpu"])

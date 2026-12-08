@@ -127,6 +127,8 @@ def create(root, phase, workers=52, block=10, pilot_review=None):
         if not pilot_review:
             raise ValueError("supply reviewed development checks file with --pilot-review")
         inputs.add(Path(pilot_review).resolve())
+        selection = root/"ccpo-sensitivity/selection.json"
+        inputs.add(selection)
     hashes = {str(path):file_digest(path) for path in sorted(inputs)}
     from .timing import PROTOCOL as timing_protocol
     protocol = {

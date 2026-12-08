@@ -1,10 +1,12 @@
 import tempfile
 import json
+import gzip
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from experiments.fourrooms.analysis import generate, paired_interval, recompute, summarize, run_audits
+from experiments.fourrooms.analysis import fingerprint, generate, paired_interval, recompute, summarize, run_audits, verify_shards
 from experiments.fourrooms.evidence import make_trace
 
 
@@ -57,6 +59,9 @@ class AnalysisChecks(unittest.TestCase):
             reduced = generate([task],root/"reduced",partials=partials,draws=4)
             self.assertEqual(result,reduced)
             self.assertEqual((root/"analysis/metrics.csv").read_bytes(),(root/"reduced/metrics.csv").read_bytes())
+            with patch("experiments.fourrooms.analysis.audit_source",return_value="changed-scoring-code"):
+                with self.assertRaisesRegex(ValueError,"stale or damaged"):
+                    generate([task],root/"reduced",partials=partials,draws=4)
             receipt = next(partials.glob("*/receipt.json"))
             meta = json.loads(receipt.read_text())
             meta["payload"] = "corrupt digest"
@@ -65,6 +70,12 @@ class AnalysisChecks(unittest.TestCase):
                 generate([task],root/"reduced",partials=partials,draws=4)
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 generate([task,task],root/"analysis",draws=4)
+            done_path = root/"eval/done.json"
+            done = json.loads(done_path.read_text())
+            del done["files"]["counterfactuals.jsonl.gz"]
+            done_path.write_text(json.dumps(done))
+            with self.assertRaisesRegex(ValueError,"hash all three"):
+                generate([task],root/"analysis",draws=4)
 
     def test_locked_grid_rejects_dropped_exact_diagnostic(self):
         import json
@@ -80,6 +91,41 @@ class AnalysisChecks(unittest.TestCase):
                 grid_sha256=digest("".join(encode(t)+"\n" for t in rows).encode()))))
             with self.assertRaisesRegex(ValueError,"locked tasks"):
                 generate([task],tmp,lock=lock)
+
+    def test_member_replay_is_bound_to_episode_and_selector(self):
+        from experiments.fourrooms.evaluate import evaluate
+        from experiments.fourrooms.manifests import COUNTS, generate as manifests
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            splits = root/"splits"
+            manifests(splits,{k:1 for k in COUNTS})
+            archive = root/"archive.json"
+            archive.write_text(json.dumps(dict(settings=dict(method="evolution",variant="A1",seed=0,
+                k=2,upper_budget=2,inputs=dict(manifest=fingerprint(splits/"index.json"),dynamics="exact")),
+                history=[{}],members=[{"weights":[0.]*16}]*2)))
+            target = root/"outputs"
+            task = dict(manifest=str(splits),output=str(target),seed=0,method="evolution",variant="A1",
+                        split="tune",exact=True,first=0,count=1,action_seeds=[0],upper_budget=2,
+                        lock=None,checkpoint=None,archive=str(archive),policy=None)
+            evaluate(SimpleNamespace(**task))
+            self.assertEqual(len(verify_shards([task],None)),4)
+            original = archive.read_bytes()
+            archive.write_bytes(original+b" ")
+            with self.assertRaisesRegex(ValueError,"recorded archive input digest"):
+                verify_shards([task],None)
+            archive.write_bytes(original)
+            name = "counterfactuals.jsonl.gz"
+            with gzip.open(target/name,"rt") as stream:
+                rows = [json.loads(line) for line in stream]
+            rows[0]["trace"]["rule"]["mask"] = [1,1]
+            with gzip.open(target/name,"wt") as stream:
+                for row in rows:
+                    stream.write(json.dumps(row)+"\n")
+            done = json.loads((target/"done.json").read_text())
+            done["files"][name] = fingerprint(target/name)
+            (target/"done.json").write_text(json.dumps(done))
+            with self.assertRaisesRegex(ValueError,"replay reset or rule"):
+                verify_shards([task],None)
 
     def test_constant_paired_crossed_difference(self):
         left = {(s,g):1. for s in range(3) for g in "abcd"}

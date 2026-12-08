@@ -39,6 +39,8 @@ class GridChecks(unittest.TestCase):
             weights.write_bytes(b"original")
             review = root/"review.json"
             review.write_text('{"pilot":"reviewed"}')
+            (root/"ccpo-sensitivity").mkdir()
+            (root/"ccpo-sensitivity/selection.json").write_text('{"chosen":"original"}')
             for seed in range(10):
                 directory = root/"models"/f"seed-{seed}"/"qualification"
                 directory.mkdir(parents=True)

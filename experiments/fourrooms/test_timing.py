@@ -23,7 +23,7 @@ class TimingChecks(unittest.TestCase):
             lockpath=root/"grids/test/protocol.json"
             lockpath.parent.mkdir(parents=True)
             (root/"timing").mkdir()
-            lockpath.write_text(json.dumps(dict(seeds=[0],timing=PROTOCOL,qualification_failed=[0],
+            lockpath.write_text(json.dumps(dict(seeds=[0],timing=PROTOCOL,qualification_failed=[0],commit="pinned",
                                                 settings={"upper_budget":4})))
             geometries=[SimpleNamespace(geometry=SimpleNamespace(id=str(i))) for i in range(16)]
             sort_ids=sorted(g.geometry.id for g in geometries)
@@ -34,11 +34,17 @@ class TimingChecks(unittest.TestCase):
                       for a in (0,1,2)]
                 (root/"timing"/f"worker-{worker:02d}.json").write_text(json.dumps(dict(
                     worker=worker,protocol_sha256=file_digest(lockpath),episodes=rows,
-                    hardware={"cpu":"cpu","partition":"batch","threads":1})))
+                    hardware={"cpu":"cpu","partition":"batch","threads":1,"commit":"pinned",
+                              "node":f"node-{worker}","job":"101"})))
             with patch("experiments.fourrooms.timing.load_cases",return_value=geometries):
                 self.assertEqual(reduce(root),144)
                 path=root/"timing"/"worker-02.json"
                 chunk=json.loads(path.read_text())
+                chunk["hardware"]["commit"] = "stale"
+                path.write_text(json.dumps(chunk))
+                with self.assertRaisesRegex(ValueError,"producer revision"):
+                    reduce(root)
+                chunk["hardware"]["commit"] = "pinned"
                 chunk["episodes"].pop()
                 path.write_text(json.dumps(chunk))
                 with self.assertRaisesRegex(ValueError,"missing expected"):
