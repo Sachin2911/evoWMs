@@ -241,6 +241,15 @@ def stage(args):
     for item in jobs.get("extras",[]):
         path = source(root,item["path"])
         add("dataset",path,item)
+    report = read(args.analysis_dir/"report-inputs.json")
+    if (str(report["job"]) != str(parents["paper_report"]["job"])
+            or report["commit"] != parents["paper_report"]["commit"]
+            or sha(args.analysis_dir/"results.md") != report["output_sha256"]):
+        raise ValueError("paper report or its producer changed")
+    for raw,digest in report["sha256"].items():
+        key = str(Path(raw).relative_to(root))
+        if not any(key in catalog for catalog in catalogs.values()) or sha(source(root,key)) != digest:
+            raise ValueError(f"paper report input missing from release or changed: {key}")
     review_sources = sorted(Path(__file__).parent.joinpath("reviews").glob("*.json"))
     if not review_sources:
         raise ValueError("missing reviewed branch index")
@@ -283,6 +292,8 @@ git checkout --detach {parents['gallery']['commit']}
 python -m experiments.fourrooms.gallery --tasks {tasksfile} --output fourrooms-regallery
 git checkout --detach {parents['timing']['commit']}
 python -m experiments.fourrooms.timing reduce --root {root}
+git checkout --detach {parents['paper_report']['commit']}
+python -m experiments.fourrooms.paper_report --root {root} --analysis-dir fourrooms-reanalysis
 ```
 
 The held-out lock references the original worker root and frozen SHA. The receipt
