@@ -1,0 +1,10 @@
+{
+  "index_sha256": "dbb6c517709f646a2de9fd847629ba5e8a670d8e794d0ab6524856103e3db479",
+  "job": "102605",
+  "prefix": "releases/final-dbb6c517709f646a",
+  "repo": "Sachioster/fourrooms-safety-models",
+  "revision": "8ed90fbf262975a722cb809f55a4a332adcfa5cb",
+  "type": "model",
+  "upload_commit": "282fbe248c2af1148d6d85649f88ce4aa8fbad06",
+  "url": "https://huggingface.co/Sachioster/fourrooms-safety-models/tree/8ed90fbf262975a722cb809f55a4a332adcfa5cb/releases/final-dbb6c517709f646a"
+}
