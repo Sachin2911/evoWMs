@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -52,10 +53,19 @@ def pack(root, paths, archive):
             with p.open("rb") as f:
                 tar.addfile(info, f)
             rows.append(dict(path=name, bytes=size, sha256=digest(p)))
+    # Cross-check the bytes actually archived before uploading a snapshot.
+    with tarfile.open(archive, "r:") as tar:
+        for row in rows:
+            with tar.extractfile(row["path"]) as archived:
+                if hashlib.file_digest(archived, "sha256").hexdigest() != row["sha256"]:
+                    raise ValueError(f"Source changed while packing {row['path']}")
     return rows
 
 
 def unpack(archive, rows, folder):
+    if folder.is_symlink() or (folder.exists() and any(folder.iterdir())):
+        raise ValueError("Extraction requires an empty destination")
+    folder.mkdir(parents=True, exist_ok=True)
     expected = {r["path"]: r for r in rows}
     if not expected or len(expected) != len(rows):
         raise ValueError("Invalid file inventory")
@@ -118,7 +128,11 @@ def publish(args):
 
 
 def retrieve(receipt, folder):
-    folder.mkdir(parents=True, exist_ok=True)
+    if not re.fullmatch(r"[0-9a-f]{40}", receipt["revision"]):
+        raise ValueError("Verification requires a full Hub revision")
+    info = HfApi().repo_info(receipt["repo"], repo_type=receipt["kind"], revision=receipt["revision"])
+    if not info.private or info.sha != receipt["revision"]:
+        raise ValueError("Pinned private release unavailable")
     with tempfile.TemporaryDirectory() as empty_cache:
         def download(name):
             return Path(hf_hub_download(receipt["repo"], f"{receipt['prefix']}/{name}",
