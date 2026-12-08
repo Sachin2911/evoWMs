@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from experiments.fourrooms.grid import create, distribute, rows_for, verify_test_task
+from experiments.fourrooms.grid import create, distribute, file_digest, rows_for, verify_test_task
 
 
 class GridChecks(unittest.TestCase):
@@ -35,12 +35,22 @@ class GridChecks(unittest.TestCase):
             splits.mkdir()
             (splits/"index.json").write_text("{}")
             (splits/"test-A1.jsonl").write_text("dummy")
+            (splits/"test-A2.jsonl").write_text("dummy")
             weights = root/"test.pt"
             weights.write_bytes(b"original")
             review = root/"review.json"
             review.write_text('{"pilot":"reviewed"}')
             (root/"ccpo-sensitivity").mkdir()
-            (root/"ccpo-sensitivity/selection.json").write_text('{"chosen":"original"}')
+            selected = root/"ccpo-sensitivity/long/seed-0/policy.pt"
+            selected.parent.mkdir(parents=True)
+            selected.write_bytes(b"selected")
+            decision_path = root/"ccpo-sensitivity/selection.json"
+            decision = dict(chosen="long",seed0_checkpoint=str(selected),
+                            seed0_checkpoint_sha256=file_digest(selected))
+            env = root/"environment"
+            env.mkdir()
+            (env/"image.sha256").write_text("pinned image identity")
+            (env/"freeze.txt").write_text("framework==1")
             for seed in range(10):
                 directory = root/"models"/f"seed-{seed}"/"qualification"
                 directory.mkdir(parents=True)
@@ -49,9 +59,21 @@ class GridChecks(unittest.TestCase):
                        checkpoint=str(weights),policy=None,archive=None,output=str(root/"eval"),
                        lock=str(root/"grids/test/protocol.json"),first=0,count=1,
                        upper_budget=2,action_seeds=[0],exact=False)
-            with patch("experiments.fourrooms.grid.rows_for",return_value=[row]):
+            ccpo = {**row,"variant":"A2","method":"ccpo","checkpoint":None,
+                    "policy":str(selected),"output":str(root/"ccpo-eval"),"action_seeds":[0,1,2]}
+            with patch("experiments.fourrooms.grid.rows_for",return_value=[row,ccpo]):
+                for change in ({"seed0_checkpoint":"wrong"},{"seed0_checkpoint_sha256":"wrong"}):
+                    decision_path.write_text(json.dumps({**decision,**change}))
+                    with self.assertRaisesRegex(ValueError,"adjudicated checkpoint"):
+                        create(root,"test",1,pilot_review=review)
+                    self.assertFalse((root/"grids/test/protocol.json").exists())
+                decision_path.write_text(json.dumps(decision))
                 lock = create(root,"test",1,pilot_review=review)
-            self.assertEqual(lock["tasks"],1)
+                (env/"freeze.txt").write_text("framework==2")
+                with self.assertRaisesRegex(ValueError,"existing protocol differs"):
+                    create(root,"test",1,pilot_review=review)
+            self.assertEqual(lock["tasks"],2)
+            self.assertEqual(lock["input_sha256"][str(env/"image.sha256")],file_digest(env/"image.sha256"))
             verify_test_task(SimpleNamespace(**row))
             with self.assertRaises(ValueError):
                 verify_test_task(SimpleNamespace(**{**row,"upper_budget":4}))

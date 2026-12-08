@@ -19,9 +19,11 @@ SEEDS = list(range(10))
 RESULT_FILES = ("done.json", "summaries.jsonl.gz", "trajectories.jsonl.gz", "counterfactuals.jsonl.gz")
 ANALYSIS_FILES = (
     "metrics.csv", "seed-metrics.csv", "paired-differences.csv", "route-switches.csv",
-    "archive-resources.csv", "a1-search.png", "a2-budgets.png", "search-queries.png", "analysis.md",
+    "archive-resources.csv", "a1-search.png", "a2-budgets.png", "a2-return-cost.png",
+    "search-queries.png", "analysis.md",
 )
-LINEAGE_KEYS = ("splits", "design", "protocol", "packing", "analysis", "gallery")
+LINEAGE_KEYS = ("splits", "design", "protocol", "packing", "analysis", "gallery",
+                "environment", "pilot", "adjudication", "timing", "paper_report")
 
 
 def read(path):
@@ -55,6 +57,32 @@ def check_grid_coverage(root, tasks, failed):
     if assets != expected:
         raise ValueError(f"locked grid preparation coverage mismatch: {len(expected-assets)} missing, "
                          f"{len(assets-expected)} unexpected")
+
+
+def sensitivity_receipts(root, add, locked):
+    selection = root/"ccpo-sensitivity"/"selection.json"
+    if locked.get(str(selection)) != sha(selection):
+        raise ValueError("CCPO sensitivity selection differs from held-out lock")
+    add("dataset",selection,read(selection))
+    add("dataset",selection.with_suffix(".md"),read(selection))
+    folder = root/"hub"/"ccpo-sensitivity"
+    catalog = folder/"selection.json"
+    dataset_spec = read(folder/"dataset-spec.json")
+    rel = str(catalog.relative_to(root))
+    staged = next(r for r in dataset_spec["files"] if r["path"] == rel)
+    add("dataset",catalog,staged)
+    for kind in ("model","dataset"):
+        rp = folder/f"{kind}-receipt.json"
+        vp = folder/f"{kind}-verified.json"
+        receipt, checked = read(rp), read(vp)
+        keys = ("repo","revision","index_sha256","prefix","type","url")
+        if (receipt["type"] != kind or not receipt["prefix"].startswith("releases/ccpo-sensitivity-")
+                or any(receipt[k]!=checked[k] for k in keys)
+                or checked["verified_files"] != len(read(folder/f"{kind}-spec.json")["files"])
+                or kind == "model" and set(checked["reloaded_models"]) != set(read(catalog)["models"])):
+            raise ValueError(f"CCPO sensitivity {kind} verification differs from release")
+        add("dataset",rp,{"commit":receipt["upload_commit"],"job":receipt["job"]})
+        add("dataset",vp,{"commit":checked["code_revision"],"job":checked["verification_job"]})
 
 
 def stage(args):
@@ -173,6 +201,27 @@ def stage(args):
     add("dataset",args.packing.resolve(),parents["packing"])
     for name in ANALYSIS_FILES:
         add("dataset",args.analysis_dir.resolve()/name,parents["analysis"])
+    for name in ("results.md","report-inputs.json"):
+        add("dataset",args.analysis_dir.resolve()/name,parents["paper_report"])
+    for name in ("freeze.txt","image.sha256"):
+        add("dataset",root/"environment"/name,parents["environment"])
+    for name in ("pilot-review.json","pilot-review.md","pilot-curves.csv"):
+        add("dataset",root/"reports"/"dev"/name,parents["pilot"])
+    adjudication = source(root,jobs["adjudication"]["path"])
+    if lock["input_sha256"].get(str(adjudication)) != sha(adjudication):
+        raise ValueError("development adjudication is absent from held-out lock")
+    sensitivity_receipts(root,add,lock["input_sha256"])
+    if str(adjudication.relative_to(root)) not in catalogs["dataset"]:
+        add("dataset",adjudication,parents["adjudication"])
+    for worker in range(len(lock["seeds"])*lock["timing"]["geometry_blocks"]):
+        path = root/"timing"/f"worker-{worker:02d}.json"
+        record = read(path)
+        if (record["worker"] != worker or record["protocol_sha256"] != lock_digest
+                or record["hardware"]["commit"] != lock["commit"] or not record["episodes"]):
+            raise ValueError(f"timing worker differs from held-out lock: {path}")
+        add("dataset",path,record["hardware"])
+    for name in ("samples.csv","latency.csv","amortization.csv"):
+        add("dataset",root/"timing"/name,parents["timing"])
 
     galleries = args.gallery_dir
     for gallery in galleries:
@@ -224,11 +273,16 @@ python -m experiments.fourrooms.publish verify --receipt dataset-receipt.json --
 ```
 
 To recreate all figures, materialize the indexed files from both Hub prefixes
-into the recorded study root, preserving their relative paths, then run:
+into the recorded study root, preserving their relative paths. From a clean
+clone, run each reduction at its recorded producer revision:
 
 ```bash
+git checkout --detach {parents['analysis']['commit']}
 python -m experiments.fourrooms.analysis --tasks {tasksfile} --lock {lockfile} --output fourrooms-reanalysis
+git checkout --detach {parents['gallery']['commit']}
 python -m experiments.fourrooms.gallery --tasks {tasksfile} --output fourrooms-regallery
+git checkout --detach {parents['timing']['commit']}
+python -m experiments.fourrooms.timing reduce --root {root}
 ```
 
 The held-out lock references the original worker root and frozen SHA. The receipt
@@ -242,6 +296,20 @@ verifier accepts any cache location and checks each artifact against SHA-256.
                     description=(f"Final A1/A2 experiment. Qualified {10-len(failed)}/10 dynamics "
                                  f"replicates, {len(tasks)} registered held-out shards. See the metrics, "
                                  "paired differences, preparation costs, failures, and visual gallery in the evidence release."))
+        if kind == "dataset":
+            summary = str((args.analysis_dir.resolve()/"analysis.md").relative_to(root))
+            spec["entrypoints"] = {
+                "Study results":str((args.analysis_dir.resolve()/"results.md").relative_to(root)),
+                "Statistical analysis":summary,
+                "Report input inventory":str((args.analysis_dir.resolve()/"report-inputs.json").relative_to(root)),
+                "Development adjudication":str(adjudication.relative_to(root)),
+                "CCPO sensitivity selection":"ccpo-sensitivity/selection.md",
+                "Verified sensitivity model revision":"hub/ccpo-sensitivity/model-verified.json",
+                "Verified sensitivity evidence revision":"hub/ccpo-sensitivity/dataset-verified.json",
+                "Isolated deployment latency":"timing/latency.csv",
+                "Archive amortization":"timing/amortization.csv",
+                "Reproduction instructions":str(restore.relative_to(root)),
+            }
         validate_schema(spec)
         save(release/f"{kind}-spec.json",spec)
     return {kind:len(table) for kind,table in catalogs.items()}

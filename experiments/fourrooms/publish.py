@@ -5,19 +5,25 @@ import argparse
 import csv
 import gzip
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
+import time
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
 import numpy as np
 import torch
-from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download, snapshot_download
+from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download
 from huggingface_hub.errors import RepositoryNotFoundError
+from requests.exceptions import ConnectionError as HTTPConnectionError, Timeout
 
 from .dynamics import load_model
 from .manifests import load_cases
@@ -95,6 +101,8 @@ def validate_schema(spec):
         if path.name == "index.json" and len(path.parts) == 1:
             raise ValueError("index.json is reserved at release root")
         paths.add(str(path))
+    if any(str(safe_path(value)) not in paths for value in spec.get("entrypoints",{}).values()):
+        raise ValueError("release entrypoint missing from allowlist")
     return spec
 
 
@@ -161,6 +169,7 @@ def inventory(spec):
         entries.append({**{k:v for k,v in row.items() if k != "source"},
                         "sha256":sha(path), "bytes":path.stat().st_size, "probe":probe(path,base,case)})
     return {"schema":1,"project":spec["project"],"milestone":spec["milestone"],"type":spec["type"],
+            **({"entrypoints":spec["entrypoints"]} if spec.get("entrypoints") else {}),
             "description":spec.get("description",""),"probe_case":spec.get("probe_case"),
             "files":sorted(entries,key=lambda r:r["path"])}
 
@@ -205,17 +214,66 @@ def private_repo(api, namespace, project, kind):
     return repo,info.sha
 
 
+def transient_delay(error, attempt):
+    """Use the resolver's rate-limit hint for recoverable HTTP or transport failures."""
+    item = error
+    while item is not None:
+        response = getattr(item,"response",None)
+        if response is not None and getattr(response,"status_code",None):
+            if response.status_code not in (408, 429, 500, 502, 503, 504):
+                return None
+            wait = response.headers.get("Retry-After","")
+            if wait.isdigit():
+                return max(1,int(wait))
+            limit = re.search(r"(?:^|;)\s*t=(\d+)",response.headers.get("RateLimit",""))
+            if limit and response.status_code == 429:
+                return 1+int(limit[1])
+            return min(180,5*2**attempt)
+        if isinstance(item,(HTTPConnectionError,Timeout)):
+            return min(180,5*2**attempt)
+        item = item.__cause__ or item.__context__
+    return None
+
+
+def retry(operation):
+    for attempt in range(8):
+        try:
+            return operation()
+        except Exception as exc:
+            delay = transient_delay(exc,attempt)
+            if attempt==7 or delay is None:
+                raise
+            time.sleep(delay)
+
+
+def commit_batch(api,repo,kind,head,entries,message):
+    """Resume a commit even when the Hub accepted it before disconnecting."""
+    def commit():
+        latest = api.repo_info(repo,repo_type=kind).sha
+        pending = entries
+        if latest != head:
+            paths = set(api.list_repo_files(repo,repo_type=kind,revision=latest))
+            # Every batch includes an immutable, content-addressed release path.
+            pending = [(p,s) for p,s in entries if p not in paths or p == "README.md"]
+            if all(p=="README.md" for p,_ in pending):
+                return latest
+        operations = [CommitOperationAdd(p,s) for p,s in pending]
+        return api.create_commit(repo,repo_type=kind,parent_commit=latest,
+                                 operations=operations,commit_message=message).oid
+    return retry(commit)
+
+
 def upload(spec_file,receipt):
     spec = json.loads(Path(spec_file).read_text())
     index = inventory(spec)
     api = HfApi()
-    namespace = api.whoami()["name"]
+    namespace = retry(api.whoami)["name"]
     kind, project, stage = spec["type"],spec["project"],spec["milestone"]
-    repo,head = private_repo(api,namespace,project,kind)
+    repo,head = retry(lambda: private_repo(api,namespace,project,kind))
     # Include digest in directory key so corrections never overwrite an older inventory.
     fingerprint = hashlib.sha256(json_bytes(index)).hexdigest()
     prefix = f"releases/{stage}-{fingerprint[:16]}"
-    existing = set(api.list_repo_files(repo,repo_type=kind,revision=head))
+    existing = set(retry(lambda: api.list_repo_files(repo,repo_type=kind,revision=head)))
     root = Path(spec["root"])
     pending = []
     rows = {r["path"]:r for r in spec["files"]}
@@ -224,11 +282,10 @@ def upload(spec_file,receipt):
         dest = f"{prefix}/{key}"
         if dest not in existing:
             path = source(root,rows[key].get("source",key))
-            pending.append(CommitOperationAdd(dest,path))
+            pending.append((dest,path))
     for i in range(0,len(pending),64):
-        info = api.create_commit(repo,repo_type=kind,parent_commit=head,operations=pending[i:i+64],
-                                 commit_message=f"Upload {stage} files {i+1}–{min(i+64,len(pending))}")
-        head = info.oid
+        head = commit_batch(api,repo,kind,head,pending[i:i+64],
+                            f"Upload {stage} files {i+1}–{min(i+64,len(pending))}")
     card = f"""# FourRooms safety {kind} release
 
 {spec.get("description","")}
@@ -244,15 +301,15 @@ contain members' 16 spatial weights. Reproduce verification on a cluster worker
 with `python -m experiments.fourrooms.publish verify --receipt RECEIPT --report REPORT`.
 The indexed producer SHAs identify the matching source in Sachin2911/evoWMs.
 """
+    if index.get("entrypoints"):
+        card += "\n"+"\n".join(f"- [{label}]({prefix}/{name})" for label,name in index["entrypoints"].items())+"\n"
     if f"{prefix}/index.json" not in existing:
-        info = api.create_commit(repo,repo_type=kind,parent_commit=head,
-            operations=[CommitOperationAdd(f"{prefix}/index.json",json_bytes(index)),
-                        CommitOperationAdd("README.md",card.encode())],
-            commit_message=f"Seal {stage} inventory {fingerprint[:16]}")
-        head = info.oid
+        head = commit_batch(api,repo,kind,head,[(f"{prefix}/index.json",json_bytes(index)),
+                          ("README.md",card.encode())],f"Seal {stage} inventory {fingerprint[:16]}")
     url = "https://huggingface.co/" + ("datasets/" if kind=="dataset" else "") + repo
     result = dict(repo=repo, type=kind, revision=head, prefix=prefix, index_sha256=fingerprint,
-                  url=f"{url}/tree/{head}/{prefix}", job=os.environ.get("SLURM_JOB_ID"))
+                  url=f"{url}/tree/{head}/{prefix}", job=os.environ.get("SLURM_JOB_ID"),
+                  upload_commit=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip())
     save(receipt,result)
     return result
 
@@ -264,13 +321,17 @@ def verify_result_release(index, folder):
     tables = [r for r in index["files"] if Path(r["path"]).name == "metrics.csv"]
     if len(tables) != 1:
         raise ValueError("result release must include one metrics.csv")
-    paired = {}
-    totals = defaultdict(lambda: [0., 0])
+    sums = defaultdict(lambda:[0.,0])
+    seen_layouts = set()
     episodes = 0
     replayed = {}
     for row in index["files"]:
         if Path(row["path"]).name != "trajectories.jsonl.gz":
             continue
+        paired = {}
+        totals = defaultdict(lambda:[0.,0])
+        seen = set()
+        layouts = set()
         with gzip.open(folder/row["path"],"rt") as stream:
             for line in stream:
                 trace = json.loads(line)
@@ -282,6 +343,12 @@ def verify_result_release(index, folder):
                 group = tuple("" if key[k] is None else str(key[k])
                               for k in ("variant","method","k","proposal","exact"))
                 cell = (key["seed"],key["geometry"])
+                condition = key["budget"] if key["budget"] is not None else tuple(key["mask"])
+                identity = group,cell,condition,key["action_seed"]
+                if identity in seen:
+                    raise ValueError("duplicate released episode")
+                seen.add(identity)
+                layouts.add((group,cell))
                 if key["variant"] == "A1":
                     mask = tuple(key["mask"])
                     if mask in ((0,1),(1,0)):
@@ -311,19 +378,21 @@ def verify_result_release(index, folder):
                         sim.close()
                     replayed[key["variant"]] = key
 
+        if not seen_layouts.isdisjoint(layouts):
+            raise ValueError("duplicate released seed and geometry block")
+        seen_layouts.update(layouts)
+        for (group,cell,_),pair in paired.items():
+            if set(pair) != {(0,1),(1,0)}:
+                raise ValueError("missing A1 rule reversal")
+            stat = totals[group,"paired","safe",cell]
+            stat[0] += int(all(pair.values()))
+            stat[1] += 1
+        for (group,cond,metric,_), (value,count) in totals.items():
+            stat = sums[group,cond,metric]
+            stat[0] += value / count
+            stat[1] += 1
     if set(replayed) != {"A1","A2"}:
         raise ValueError("both variants need a replayable scored episode")
-    for (group,cell,_),pair in paired.items():
-        if set(pair) != {(0,1),(1,0)}:
-            raise ValueError("missing A1 rule reversal")
-        stat = totals[group,"paired","safe",cell]
-        stat[0] += int(all(pair.values()))
-        stat[1] += 1
-    sums = defaultdict(lambda:[0.,0])
-    for (group,cond,metric,_), (value,count) in totals.items():
-        stat = sums[group,cond,metric]
-        stat[0] += value / count
-        stat[1] += 1
     declared = set()
     with (folder/tables[0]["path"]).open() as stream:
         for row in csv.DictReader(stream):
@@ -342,32 +411,70 @@ def verify_result_release(index, folder):
         raise ValueError("primary metrics missing from released table")
     return {"replayed":replayed,"primary_metrics":len(sums),"scored_traces":episodes}
 
+@contextmanager
+def verification_cache(parent, ref):
+    if parent is None:
+        with tempfile.TemporaryDirectory() as directory:
+            yield Path(directory)
+        return
+    parent = Path(parent)/".pinned-downloads"
+    parent.mkdir(parents=True,exist_ok=True)
+    key = hashlib.sha256(json_bytes([ref["repo"],ref["type"],ref["revision"],ref["index_sha256"]])).hexdigest()
+    cache = parent/key
+    with (parent/(key+".lock")).open("a") as handle:
+        fcntl.flock(handle,fcntl.LOCK_EX)
+        cache.mkdir(mode=0o700,exist_ok=True)
+        yield cache
+        # Keep interrupted transfers for the same immutable release only. Free a
+        # successfully verified copy so a subsequent verification starts clean.
+        shutil.rmtree(cache)
+
+
 def verify(receipt, report, cache_parent=None, *, require_results=False):
     ref = json.loads(Path(receipt).read_text())
-    if not SHA.fullmatch(ref["revision"]):
+    if not SHA.fullmatch(ref["revision"]) or not re.fullmatch(r"[0-9a-f]{64}",ref["index_sha256"]):
         raise ValueError("requires full immutable Hub commit")
-    if not HfApi().repo_info(ref["repo"],repo_type=ref["type"],revision=ref["revision"]).private:
+    safe_path(ref["prefix"])
+    if not retry(lambda: HfApi().repo_info(ref["repo"],repo_type=ref["type"],revision=ref["revision"])).private:
         raise ValueError("release repository is public")
-    with tempfile.TemporaryDirectory(dir=cache_parent) as cache:
-        downloaded = snapshot_download(ref["repo"],repo_type=ref["type"],revision=ref["revision"],
-                                       allow_patterns=[f"{ref['prefix']}/*"],cache_dir=cache)
-        folder = Path(downloaded)/ref["prefix"]
-        index_path = folder/"index.json"
+    with verification_cache(cache_parent,ref) as cache:
+        def download(name):
+            path = retry(lambda: hf_hub_download(ref["repo"],f"{ref['prefix']}/{name}",
+                         repo_type=ref["type"],revision=ref["revision"],cache_dir=cache))
+            return Path(path)
+
+        index_path = download("index.json")
         if sha(index_path) != ref["index_sha256"]:
             raise ValueError("pinned inventory digest mismatch")
         index = json.loads(index_path.read_text())
-        # Snapshot cache exposes symlinks to its own content-addressed blob store.
         checked = Path(cache)/"files"
+        # Allow for cached interrupted transfers and duplicate content. The
+        # verified view is hard-linked, so it takes no second copy of the bytes.
+        required = {}
         for row in index["files"]:
             name = safe_path(row["path"])
-            blob = (folder/name).resolve(strict=True)
+            if not (index_path.parent/name).is_file():
+                required[row["sha256"]] = row["bytes"]
+        if sum(required.values()) > shutil.disk_usage(cache).free:
+            raise OSError("insufficient verification cache space for pinned release")
+
+        def fetch(row):
+            name = safe_path(row["path"])
+            blob = download(name).resolve(strict=True)
             if not blob.is_relative_to(Path(cache).resolve()):
                 raise ValueError("downloaded file points outside verification cache")
             target = checked/name
             target.parent.mkdir(parents=True,exist_ok=True)
-            os.link(blob,target)
+            if not target.exists():
+                os.link(blob,target)
+            elif not target.samefile(blob):
+                raise ValueError("interrupted cache link differs from pinned Hub blob")
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            for _ in workers.map(fetch,index["files"]):
+                pass
         probes = check_downloads(index,checked)
         result = {**ref,"verified_files":len(index["files"]),"reloaded_models":probes,
+                  "verified_bytes":sum(row["bytes"] for row in index["files"]),
                   "verification_job":os.environ.get("SLURM_JOB_ID"),
                   "code_revision":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()}
         if require_results:

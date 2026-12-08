@@ -129,7 +129,15 @@ def create(root, phase, workers=52, block=10, pilot_review=None):
         inputs.add(Path(pilot_review).resolve())
         selection = root/"ccpo-sensitivity/selection.json"
         inputs.add(selection)
+        inputs.update(root/"environment"/name for name in ("image.sha256","freeze.txt"))
     hashes = {str(path):file_digest(path) for path in sorted(inputs)}
+    if phase == "test":
+        decision = json.loads(selection.read_text())
+        expected = str(directory(root,0,"A2","ccpo",None)/"policy.pt")
+        routed = {r["policy"] for r in rows if r["method"]=="ccpo" and r["seed"]==0}
+        if (routed != {expected} or decision["seed0_checkpoint"] != expected
+                or hashes.get(expected) != decision["seed0_checkpoint_sha256"]):
+            raise ValueError("held-out seed-zero CCPO differs from adjudicated checkpoint")
     from .timing import PROTOCOL as timing_protocol
     protocol = {
         "schema":1, "phase":phase, "commit":head(), "seeds":SEEDS if phase=="test" else [0],

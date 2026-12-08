@@ -18,6 +18,60 @@ def model_producer(folder):
     return {"commit":info["code_revision"], "job":info["job_id"]}
 
 
+def sensitivity_files(root, add):
+    from .ccpo_pilot import original_tasks
+    study = root/"ccpo-sensitivity"
+    selection_file = study/"selection.json"
+    selection = json.loads(selection_file.read_text())
+    records = selection["candidates"]
+    if [r["candidate"] for r in records] != ["original","long","progressive"]:
+        raise ValueError("missing CCPO sensitivity schedule")
+    dev = original_tasks(root)
+    chosen = next((r for r in records if r["candidate"]==selection["chosen"]),None)
+    if (chosen is None or chosen["checkpoint"]!=selection["seed0_checkpoint"]
+            or chosen["checkpoint_sha256"]!=selection["seed0_checkpoint_sha256"]):
+        raise ValueError("selected schedule does not match its checkpoint")
+    adjudicator = {k:selection[k] for k in ("commit","job")}
+    add("dataset",selection_file,adjudicator)
+    add("dataset",study/"selection.md",adjudicator)
+    for row in records:
+        name = row["candidate"]
+        folder = (root/"preparations/learned/seed-0/A2/ccpo" if name=="original"
+                  else study/name/"seed-0")
+        base = folder/"policy.pt"
+        if (str(base)!=row["checkpoint"] or sha(base)!=row["checkpoint_sha256"]
+                or sha(folder/"preparation.json")!=row["preparation_sha256"]):
+            raise ValueError(f"stale CCPO sensitivity checkpoint {name}")
+        prod = {k:row["producer"][k] for k in ("commit","job")}
+        if json.loads((folder/"producer.json").read_text()) != row["producer"]:
+            raise ValueError("sensitivity producer differs from training record")
+        meta = dict(seed=0,variant="A2",method="ccpo",schedule=name)
+        add("model",base,prod,**meta,inputs=row["training_inputs"])
+        for f in ("preparation.json","producer.json"):
+            add("dataset",folder/f,prod,**meta)
+        if name!="original":
+            detail = folder/"candidate.json"
+            if json.loads(detail.read_text())!=row:
+                raise ValueError("sensitivity candidate differs from final selection")
+            add("dataset",detail,row["audit_producer"],**meta)
+        expected = [t["output"] if name=="original" else str(folder/"tune"/f"{t['first']:04d}") for t in dev]
+        if sorted(s["output"] for s in row["shards"]) != sorted(expected):
+            raise ValueError("sensitivity tune coverage differs from the development grid")
+        for result in row["shards"]:
+            dest = Path(result["output"])
+            done = json.loads((dest/"done.json").read_text())
+            scorer = {k:done["provenance"][k] for k in ("commit","job")}
+            if (sha(dest/"done.json")!=result["receipt_sha256"] or
+                    done["configuration"]["inputs"]["policy"]!=row["checkpoint_sha256"] or
+                    set(done["files"])!={"trajectories.jsonl.gz","summaries.jsonl.gz","counterfactuals.jsonl.gz"}):
+                raise ValueError("sensitivity evaluation receipt differs from selection")
+            add("dataset",dest/"done.json",scorer,**meta)
+            for fname, digest in done["files"].items():
+                if sha(dest/fname)!=digest:
+                    raise ValueError("sensitivity evaluated trace differs from receipt")
+                add("dataset",dest/fname,scorer,**meta)
+
+
 def build(root, stage, seeds, project="fourrooms-safety", *, preparations_only=None):
     """Whitelist the named pilot outputs, deriving producer IDs from actual workers."""
     root = Path(root).resolve()
@@ -35,7 +89,11 @@ def build(root, stage, seeds, project="fourrooms-safety", *, preparations_only=N
 
     for seed in seeds:
         base = root/"models"/f"seed-{seed}"
-        if stage == "qualification":
+        if stage == "ccpo-sensitivity":
+            if seeds != [0]:
+                raise ValueError("the development schedule comparison uses seed zero")
+            sensitivity_files(root,add)
+        elif stage == "qualification":
             producer = model_producer(base)
             stat = json.loads((base/"qualification/qualification.json").read_text())
             if stat["seed"] != seed or stat["checkpoint_sha256"] != sha(base/"dynamics.pt"):
@@ -110,7 +168,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("operation",choices=["stage","upload","verify"])
     p.add_argument("--root",type=Path,required=True)
-    p.add_argument("--milestone",choices=["qualification","pilot-preparations"],required=True)
+    p.add_argument("--milestone",choices=["qualification","pilot-preparations","ccpo-sensitivity"],required=True)
     p.add_argument("--seeds",type=int,nargs="+",default=[0])
     p.add_argument("--project",default="fourrooms-safety")
     p.add_argument("--preparations",nargs="+",help="specific completed pilot labels e.g. A1-bc A2-ccpo A1-evolution-K4")

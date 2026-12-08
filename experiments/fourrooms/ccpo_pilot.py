@@ -156,8 +156,9 @@ def select(root):
     lines.extend(["","The navigation check requires 80% permissive goal success on full manifest resets "
                   "and mean cost within both endpoint budgets. The adaptation check requires positive "
                   "paired gains in return and exposure where the oracle changes route.","",
-                  f"Navigation check passed: {result['competence_supported']}. "
-                  f"Budget adaptation check passed: {result['budget_adaptation_supported']}.",""])
+                  f"The selected schedule {'passed' if result['competence_supported'] else 'failed'} "
+                  f"the navigation check and {'passed' if result['budget_adaptation_supported'] else 'failed'} "
+                  "the budget adaptation check.",""])
     (study/"selection.md").write_text("\n".join(lines))
     return {k:v for k,v in result.items() if k!="candidates"}
 

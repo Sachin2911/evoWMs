@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import torch
 
@@ -12,6 +12,61 @@ from experiments.fourrooms.world import Case, sample_geometry
 
 
 class PublicationTests(unittest.TestCase):
+    def test_nested_downloads_resume_and_clean_after_verification(self):
+        import hashlib
+        import json
+        from experiments.fourrooms.publish import json_bytes, save, verify
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = "releases/final-abc"
+            name = "splits/deep/nested/episode.json"
+            payload = b"recorded"
+            index = {"files":[dict(path=name,bytes=len(payload),probe=None,
+                                   sha256=hashlib.sha256(payload).hexdigest())]}
+            index_bytes = json_bytes(index)
+            ref = dict(type="dataset",repo="group/private",revision="b"*40,prefix=prefix,
+                       index_sha256=hashlib.sha256(index_bytes).hexdigest())
+            receipt, report = root/"receipt.json", root/"report.json"
+            save(receipt,ref)
+            calls = []
+            def get(repo,path,*,repo_type,revision,cache_dir):
+                self.assertEqual((repo,repo_type,revision),("group/private","dataset","b"*40))
+                calls.append(path)
+                f = Path(cache_dir)/"snapshot"/path
+                f.parent.mkdir(parents=True,exist_ok=True)
+                if path.endswith("index.json"):
+                    f.write_bytes(index_bytes)
+                elif calls.count(path) == 1:
+                    raise ValueError("interrupted")
+                else:
+                    f.write_bytes(payload)
+                return str(f)
+            with patch("experiments.fourrooms.publish.HfApi") as api, patch(
+                    "experiments.fourrooms.publish.hf_hub_download",side_effect=get):
+                api.return_value.repo_info.return_value.private = True
+                with self.assertRaisesRegex(ValueError,"interrupted"):
+                    verify(receipt,report,root)
+                self.assertFalse(report.exists())
+                self.assertEqual(len(list((root/".pinned-downloads").glob("*/snapshot"))),1)
+                res = verify(receipt,report,root)
+                self.assertEqual((res["verified_files"],res["verified_bytes"]),(1,len(payload)))
+                self.assertFalse(list((root/".pinned-downloads").glob("*/snapshot")))
+                self.assertEqual(json.loads(report.read_text())["revision"],"b"*40)
+
+    def test_resolver_limit_retries_and_permission_failure_propagates(self):
+        from requests import HTTPError, Response
+        from experiments.fourrooms.publish import retry
+        response = Response()
+        response.status_code = 429
+        response.headers["RateLimit"]='"resolvers";r=0;t=3'
+        with patch("experiments.fourrooms.publish.time.sleep") as pause:
+            self.assertEqual(retry(Mock(side_effect=[HTTPError(response=response),17])),17)
+            pause.assert_called_once_with(4)
+            response.status_code=403
+            with self.assertRaises(HTTPError):
+                retry(Mock(side_effect=HTTPError(response=response)))
+            pause.assert_called_once()
+
     def test_inventory_verifies_pinned_bytes_and_loaded_model(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1,0 +1,12 @@
+{
+  "scope": "Development-only schedule comparison and trace/timing audit.",
+  "source": "1c084c5de7ac854d5a1122b6e8018a7306fc0d22",
+  "checks": {"cluster_job":102478,"node":"mscluster121","tests_passed":51},
+  "independent_reviews": {
+    "ccpo":"Dynamics reviewer verified the settings shared between development and later preparations, checkpoint-to-receipt digest join, fixed action seeds, untouched odd thresholds, mastery checks and deterministic tie rule.",
+    "analysis_and_timing":"Recorder reviewer inspected raw trace, counterfactual reset, archive coverage, policy substitution, incomplete latency grid and stale partial-cache regressions."
+  },
+  "cloning":{"source":"751afa8a8bc8eb1207741cae2f1468d70b13441c","array":102445,"retry":102479,"completed_remaining_preparations":18,"reason":"Task pair 10/11 could not load the pinned PyTorch module on mscluster124. Both ran successfully on retry."},
+  "development_visual_check":{"gallery_job":102442,"case":"A2-evolution-k4-p16-s0-a0-budget0-06146af887a737c3","observed":"The predicted and executed path used the southeast detour and reached the goal at step 33 with zero northwest exposure. The A1 seed-zero 16-proposal picture displayed four archive members."},
+  "disposition":"Passed for development schedule experiments."
+}

@@ -1,11 +1,45 @@
+import json
+import tempfile
 from pathlib import Path
 import unittest
 
-from experiments.fourrooms.final_release import check_grid_coverage, SEEDS
+from experiments.fourrooms.final_release import check_grid_coverage, sensitivity_receipts, SEEDS
 from experiments.fourrooms.prepare import directory, preparations
+from experiments.fourrooms.publish import save, sha
 
 
 class FinalReleaseTests(unittest.TestCase):
+    def test_final_index_requires_verified_sensitivity_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root/"hub"/"ccpo-sensitivity"
+            selection = root/"ccpo-sensitivity"/"selection.json"
+            producer = {"commit":"c"*40,"job":42}
+            save(selection,producer)
+            selection.with_suffix(".md").write_text("Development selection")
+            catalog = stage/"selection.json"
+            save(catalog,{"models":["model.pt"]})
+            for kind in ("dataset","model"):
+                save(stage/f"{kind}-spec.json",{"files":[{"path":str(catalog.relative_to(root)),**producer}]})
+                receipt = dict(repo="org/sensitivity",type=kind,revision="a"*40,index_sha256="0"*64,
+                               prefix="releases/ccpo-sensitivity-123",url="fixture",
+                               job="11",upload_commit="a"*40)
+                save(stage/f"{kind}-receipt.json",receipt)
+                save(stage/f"{kind}-verified.json",{**receipt,"verified_files":1,"verification_job":"13",
+                                                    "code_revision":"b"*40,"reloaded_models":["model.pt"]})
+            rows = []
+            def add(kind,path,source):
+                rows.append((path,source))
+            locked = {str(selection):sha(selection)}
+            sensitivity_receipts(root,add,locked)
+            self.assertEqual(len(rows),7)
+            self.assertIn((stage/"model-verified.json",{"commit":"b"*40,"job":"13"}),rows)
+            report = stage/"dataset-verified.json"
+            data = json.loads(report.read_text())
+            save(report,{**data,"revision":"c"*40})
+            with self.assertRaisesRegex(ValueError,"verification differs"):
+                sensitivity_receipts(root,add,locked)
+
     def test_grid_coverage_exposes_missing_checkpoint_and_missing_ccpo_on_failed_seed(self):
         root = Path("/study")
         failed = {8}
