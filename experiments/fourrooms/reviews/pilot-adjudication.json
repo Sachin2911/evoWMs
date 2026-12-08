@@ -1,0 +1,23 @@
+{
+  "phase": "development adjudication before scoring any held-out episodes",
+  "selection_job": 102494,
+  "selection_commit":"2c5a9117bad618553d4d95ae454d0db4a67da76d",
+  "selection_sha256":"85090b7f331af0c31669f8387d372c560a1f1bc6e0d3f8618bc44f87093bd8b5",
+  "inputs":{"tuning_geometries":32,"ccpo_action_seeds":[0,1,2],"training_seed_for_adjudication":0,"development_budgets":[0,2,4,6,8,10],"initial_pilot_audit":102441},
+  "main_grid":{
+    "ccpo_schedule":"original",
+    "rule":"Feasibility at both budget endpoints took precedence over permissive goal success. The alternate schedules both exceeded the zero budget on average.",
+    "original":{"real_training_transitions":164527,"permissive_goals":2,"attempts":96,"mean_zero_budget_exposure":0},
+    "long":{"job":102480,"real_training_transitions":655071,"permissive_goals":96,"attempts":96,"mean_zero_budget_exposure":0.7604166666666666},
+    "progressive":{"job":102481,"real_training_transitions":691813,"permissive_goals":96,"attempts":96,"mean_zero_budget_exposure":2.3541666666666665},
+    "limitation":"The selected CCPO schedule failed the 80% navigation criterion and the development adaptation criterion. Results for this training budget do not establish superiority over a competent constraint-conditioned agent."
+  },
+  "secondary_grid":{
+    "reason":"Both alternative schedules passed the navigation and paired reward/exposure checks. Assess their per-budget safety and performance to expose the consequences of feasibility-first selection.",
+    "policies":["long","progressive"],"training_seed":0,"test_geometries":100,"action_seeds":[0,1,2],"budgets":[0,1,3,5,7,9,10],
+    "selection":"Include both trained alternatives regardless of results. Seal the two policies and all tasks before accessing either held-out grid. Report this single-training-seed comparison separately from crossed ten-seed estimates."
+  },
+  "other_methods":"The learned dynamics qualified in all ten replicates. Both conditioned-policy variants passed development navigation and reversal/trade-off checks; retain every predeclared seed and comparison.",
+  "definition_of_success":"Report measured results for every registered case. The evidence must distinguish direct mutation effects from repertoire size, finite-sample uncertainty, selector limitations, and the measured cost of fresh replanning.",
+  "checks":[{"job":102478,"passed":51},{"job":102482,"passed":55},{"job":102493,"passed":57}]
+}

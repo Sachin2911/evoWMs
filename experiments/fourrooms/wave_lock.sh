@@ -24,4 +24,6 @@ review="$root/reports/dev/pilot-adjudication.json"
 install_once experiments/fourrooms/reviews/pilot-adjudication.json "$review"
 bash experiments/fourrooms/run.sh "$sha" grid lock --root "$root" \
     --pilot-review "$review" --workers "$workers" --block "$block"
+bash experiments/fourrooms/run.sh "$sha" supplement lock --root "$root"
 cp "$root/grids/test/protocol.json" "$MS_RUN_DIR/protocol.json"
+cp "$root/grids/ccpo-supplement/protocol.json" "$MS_RUN_DIR/supplement-protocol.json"
