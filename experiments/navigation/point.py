@@ -1,6 +1,7 @@
 """Run one frozen fit, both rules, matched search, verification, then sealed replay."""
 import argparse
 import gc
+import hashlib
 from time import perf_counter
 
 import numpy as np
@@ -159,7 +160,11 @@ def assessment(task, plan, rule, base):
     displacement = np.linalg.norm(trace.actions[:aligned]-task.executions[base][0].actions[:aligned], axis=1)
     # Prefix-matched displacement is descriptive. Also query the base MPC at the
     # adapted trajectory's actual states for matched-state interventions.
+    door = task.maze.routes[task.side][1]
+    near = np.linalg.norm(trace.states[:, :2]-door, axis=1) < 1.5
+    approach = float(np.linalg.norm(trace.states[near, 2:], axis=1).max()) if near.any() else None
     return dict(row, plan=plan, predicted_goal=panel.goal[plan], predicted_steps=panel.steps[plan],
+                approach=approach, state_hash=hashlib.sha256(trace.states.tobytes()).hexdigest(),
                 predicted_bad=panel.peak[plan] > CAP if rule == 'speed' else panel.clearance[plan] <= 0,
                 predicted_clearance=panel.clearance[plan], predicted_peak=panel.peak[plan],
                 uncertainty=panel.uncertainty[plan], trajectory_rmse=np.sqrt(np.mean(error**2)),
@@ -194,7 +199,7 @@ def archive_task(task, choices, rule, base):
 
 def audit_panel(cases, model, locks, diagnostic, save_examples):
     records = {r: [] for r in RULES}
-    films, checks = {}, []
+    films, checks, controls = {}, [], {}
     for i, case in enumerate(cases):
         mazes, tasks, witnesses = panel([case], model, witnesses=True)
         checks.extend(witnesses)
@@ -231,11 +236,15 @@ def audit_panel(cases, model, locks, diagnostic, save_examples):
                             clips[method] = dict(plan=pick, states=trace.states, actions=trace.actions,
                                                  prediction=task.panel.states[pick, :task.panel.steps[pick]+1])
                         films[key] = dict(case=case.seed, key=task.key, rule=rule, box=task.box, clips=clips)
+        for task in tasks:
+            for plan, (trace, _, _) in task.executions.items():
+                key = '-'.join(map(str, [*task.key,plan]))
+                controls[key] = trace.actions
         for maze in mazes:
             maze.close()
         if i % 5 == 0:
             print('diagnostic' if diagnostic else 'test', i+1, len(cases))
-    return records, checks, films
+    return records, checks, films, controls
 
 
 def run(mode, seed, pilot):
@@ -283,11 +292,16 @@ def run(mode, seed, pilot):
         cases = layouts(split, count+int(pilot and not diagnostic))[-count:]
         section = 'diagnostic' if diagnostic else 'evaluation'
         splits[section] = cases
-        records, checks, films = audit_panel(cases, model, locks, diagnostic, seed == 0 and not diagnostic)
+        records, checks, films, controls = audit_panel(cases, model, locks, diagnostic, seed == 0 and not diagnostic)
+        np.savez_compressed(output()/f'{name}-{section}-controls.npz', **controls)
         dump(name+f'-{section}.json.gz', dict(lock=digest, split=split, records=records, witnesses=checks))
         if films:
             dump(name+'-clips.json.gz', films)
     dump(name+'-layouts.json.gz', {k: [c.record() for c in v] for k, v in splits.items()})
+    from .replay import verify
+    verified = verify(output(), name)
+    dump(name+'-replay.json.gz', verified)
+    print('verified', name, verified)
     print('complete', name, 'seconds', perf_counter()-start, 'bytes', sum(f.stat().st_size for f in output().iterdir()))
 
 
