@@ -5,7 +5,6 @@ import json
 import math
 
 import numpy as np
-from experiments.fourrooms_adaptation.environment.world import Case
 from .maze import Maze, CAP
 
 
@@ -33,6 +32,7 @@ def verify_segment(a, b, box):
 
 
 def verify(folder, name):
+    from experiments.fourrooms_adaptation.environment.world import Case
     def read(key):
         with gzip.open(folder/(name+'-'+key+'.json.gz')) as stream:
             return json.load(stream)
