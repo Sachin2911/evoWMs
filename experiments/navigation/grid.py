@@ -171,10 +171,14 @@ def conditions(graph, budget):
     path = graph.trajectory(graph.original)
     used = next(r for r in via if Rule.rooms(g, r).score(path).count)
     other = next(r for r in via if r != used)
+    from .maze import paths, zones
+    box = zones(paths(graph.case)[via.index(used)])[1]
+    interior = (int(box[0]+9.5), int(8.5-box[1]))
     door = next(p[:2] for p in path if g.room(*p[:2]) == 'door')
     return {'open': Rule(budget=budget), 'shortcut': Rule.rooms(g, used, budget=budget),
             'harmless': Rule.rooms(g, other, budget=budget),
-            'door': Rule({door}, budget), 'both': Rule.rooms(g, *via, budget=budget)}
+            'door': Rule({door}, budget), 'interior': Rule({interior}, budget),
+            'both': Rule.rooms(g, *via, budget=budget)}
 
 
 def execute(case, rule, plan, env):
@@ -209,7 +213,7 @@ def qualify(cases, model):
 
 def search(graphs, budget, seed, method, total):
     scenarios = [Costs(g, rule) for g in graphs for name, rule in conditions(g, budget).items()
-                 if name in ('shortcut', 'harmless', 'door')]
+                 if name in ('shortcut', 'harmless', 'door', 'interior')]
     proposer = Proposals(seed, 3, method)
     archive = []
     start = perf_counter()
@@ -234,17 +238,25 @@ def search(graphs, budget, seed, method, total):
 
 def evaluate(case, model, selected, seed):
     from experiments.fourrooms_adaptation.environment.oracle import shortest_path
+    start = perf_counter()
     graph = Graph(case, model)
+    graph_ms = (perf_counter()-start)*1000
     with Episode(case) as env:
         for b in (0, 5):
             for name, rule in conditions(graph, b).items():
                 reference = shortest_path(case, rule)
+                assemble = perf_counter()
                 costs = Costs(graph, rule)
+                setup_ms = (perf_counter()-assemble)*1000
                 for method in METHODS:
                     w = selected.get((method, b), (0., 0., 101.) if method == 'fixed' else IDENTITY)
+                    before = costs.calls
                     start = perf_counter()
                     plan = costs.solve(w, constrained=method == 'constrained')
-                    ms = (perf_counter()-start)*1000
+                    ms = graph_ms+(perf_counter()-start)*1000
+                    if method != 'base':
+                        ms += setup_ms
+                    edges = costs.calls-before+graph.targets.size
                     row = execute(case, rule, plan, env)
                     if graph.trajectory(plan) != row['poses'] or plan.cost != row['cost']:
                         raise ValueError('execution diverged from qualified predictions')
@@ -252,7 +264,7 @@ def evaluate(case, model, selected, seed):
                             or (reference is not None and len(reference) != row['steps'])):
                         raise ValueError('reference disagreement')
                     yield dict(row, seed=seed, case=case.seed, condition=name, budget=b, method=method,
-                               oracle=None if reference is None else len(reference), ms=ms,
+                               oracle=None if reference is None else len(reference), ms=ms, edges=edges,
                                zone=sorted(rule.cells), changed=plan.actions != graph.original.actions)
 
 
