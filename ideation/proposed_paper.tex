@@ -1,0 +1,703 @@
+% Compile with pdfLaTeX twice, or run latexmk -pdf proposed_paper.tex.
+% Figures, the illustrative data and the references are embedded in this file.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newpxtext,amsmath,newpxmath}
+\usepackage[scaled=0.97]{sourcesanspro}
+\usepackage{microtype}
+\usepackage[margin=23mm,top=24mm,bottom=24mm,headheight=24pt,headsep=15pt,footskip=30pt]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{array,booktabs,tabularx,ragged2e,enumitem,fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{hyperref}
+\usepackage{bookmark}
+\definecolor{Ink}{HTML}{182D40}
+\definecolor{Teal}{HTML}{006E68}
+\definecolor{Pale}{HTML}{E8F4F0}
+\definecolor{Blue}{HTML}{284F79}
+\definecolor{Ice}{HTML}{EBF1F8}
+\definecolor{Rust}{HTML}{A54827}
+\definecolor{Sand}{HTML}{FBEEE5}
+\definecolor{Slate}{HTML}{506576}
+\definecolor{Rule}{HTML}{CBD6D9}
+\hypersetup{colorlinks=true,urlcolor=Teal,linkcolor=Teal,citecolor=Teal,
+ pdftitle={Evolving Safety Adapters for Frozen World Models: How Far Can Imagination Take Us?},
+ pdfsubject={Research proposal for GECCO 2027},pdfdisplaydoctitle=true}
+\pagestyle{fancy}
+\fancyhf{}
+\newcommand{\running}{Research proposal}
+\newcommand{\smallcapsline}[1]{{\sffamily\bfseries\fontsize{9}{11}\selectfont\textls[90]{#1}}}
+\fancyhead[L]{\color{Teal}\smallcapsline{GECCO 2027}}
+\fancyhead[R]{\color{Slate}\sffamily\small\running}
+\fancyfoot[L]{\sffamily\small\color{Slate}Evolving safety adapters for frozen world models}
+\fancyfoot[R]{\sffamily\bfseries\color{Teal}\thepage}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{Rule}\leaders\hrule height 0.5pt\hfill}}
+\renewcommand{\footrulewidth}{0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{1.4em}
+\setlength{\abovedisplayskip}{6pt}
+\setlength{\belowdisplayskip}{6pt}
+\linespread{1.055}
+\raggedbottom
+\setlist{leftmargin=1.45em,topsep=3pt,itemsep=3pt,parsep=0pt}
+\setlist[itemize]{label=\textcolor{Teal}{\small\textbullet}}
+\setlist[enumerate]{label=\textcolor{Teal}{\sffamily\bfseries\arabic*.}}
+\newcommand{\chapterpage}[3]{\clearpage\renewcommand{\running}{#1}%
+ \pdfbookmark[1]{#2}{#3}%
+ {\color{Teal}\smallcapsline{\MakeUppercase{#1}}}\par\vspace{1pt}%
+ {\sffamily\bfseries\fontsize{24}{26}\selectfont\color{Ink}#2\par}\vspace{3pt}}
+\newcommand{\subhead}[1]{\par\addvspace{10pt}{\sffamily\bfseries\large\color{Teal}#1\par}\nopagebreak\vspace{-3pt}}
+\newcommand{\lead}[1]{{\large\color{Ink}#1\par}}
+\newcommand{\labeltext}[1]{{\sffamily\bfseries\color{Ink}#1}}
+\newcommand{\note}[1]{\par{\small\sffamily\color{Slate}#1\par}}
+\newcommand{\boxnote}[2]{\par\addvspace{5pt}\begingroup\setlength{\fboxsep}{10pt}%
+ \noindent\colorbox{Pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+ {\sffamily\bfseries\color{Teal}#1}\enspace #2}}\par\endgroup}
+\newcommand{\demo}[1]{\par{\sffamily\small\color{Rust}\bfseries Illustrative data only.\enspace\mdseries #1\par}}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcommand{\tableformat}{\par\small\sffamily\renewcommand{\arraystretch}{1.19}%
+ \setlength{\tabcolsep}{5pt}\arrayrulecolor{Rule}}
+\newcommand{\thd}[1]{\textcolor{Ink}{\bfseries #1}}
+\newcommand{\yes}{\textcolor{Teal}{\ensuremath{\checkmark}}}
+\newcommand{\src}[2]{\hyperlink{ref#1}{#2\,{\sffamily\footnotesize[#1]}}}
+\newcommand{\reference}[4]{\par\noindent\hangindent=2em\hangafter=1%
+ \makebox[2em][l]{\hypertarget{ref#1}{\sffamily\bfseries\color{Teal}[#1]}}%
+ \href{#2}{\textbf{#3}}.\enspace #4\par}
+\tikzset{flow/.style={-{Stealth[length=2.3mm]},thick,draw=Slate},
+ block/.style={rectangle,rounded corners=2pt,minimum height=10mm,
+ text width=29mm,align=center,font=\sffamily\small\bfseries,inner sep=3pt},
+ frozen/.style={block,fill=Ice,text=Blue},evolve/.style={block,fill=Pale,text=Teal},
+ physical/.style={block,fill=Sand,text=Rust},
+ tag/.style={font=\sffamily\footnotesize,text=Slate,align=center,inner sep=2pt}}
+\begin{document}
+\color{Ink}
+\pdfbookmark[0]{Evolving safety adapters for frozen world models}{proposal}
+\renewcommand{\running}{Research proposal\quad / \quad 13 December 2026}
+{\sffamily\bfseries\fontsize{31}{33}\selectfont
+Evolving Safety Adapters\\for Frozen World Models\par}
+{\sffamily\fontsize{21}{25}\selectfont\color{Teal}How Far Can Imagination Take Us?\par}
+\vspace{5pt}
+\lead{Can evolution adapt a competent planner to a new safety rule while preserving task performance? How much experience outside the frozen world model does that adaptation require?}
+
+\subhead{A warehouse with changing rules}
+A warehouse robot already knows how to deliver a box. A work crew closes off part of the floor. Later, a fragile load calls for gentler acceleration. A change in clearance requirements follows. The robot can reuse what it knows about motion and contact, but the operator now judges its behaviour by a different standard.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \offset/\heading in {0/Original task,5.55/Restricted area,11.1/Fragile load} {
+ \begin{scope}[xshift=\offset cm]
+ \node[anchor=west,font=\sffamily\small\bfseries,text=Ink] at (0,2.48) {\heading};
+ \draw[Rule,rounded corners=2pt] (0,0) rectangle (5,2.12);
+ \foreach \x in {0.65,1.72,2.79,3.86}{
+  \fill[Ice] (\x,0.16) rectangle +(0.54,0.26);
+  \fill[Ice] (\x,1.70) rectangle +(0.54,0.26);}
+ \fill[Ink] (0.42,1.06) circle (2.6pt);
+ \draw[Ink,line width=1.2pt] (4.58,1.06) circle (3.2pt);
+ \end{scope}}
+\draw[flow,Blue] (0.57,1.06)--(4.4,1.06);
+\filldraw[fill=Sand,draw=Rust,dashed] (7.39,.72) rectangle (8.7,1.40);
+\draw[flow,Teal,rounded corners=4pt] (6.12,1.06)--(6.9,1.06)--(7.24,.54)--(8.9,.54)--(9.25,1.06)--(9.95,1.06);
+\draw[flow,Teal] (11.67,1.06)--(15.5,1.06);
+\foreach \x in {11.94,12.15,12.45,12.86,13.34,13.84,14.28,14.63,14.89,15.07}
+ \fill[Teal] (\x,1.06) circle(1.4pt);
+\node[tag] at (2.5,-.3) {Deliver the box};
+\node[tag] at (8.05,-.3) {Change the route};
+\node[tag] at (13.6,-.3) {Change the motion profile};
+\end{tikzpicture}
+\end{center}
+\vspace{-5pt}
+The operator supplies each rule before adaptation. Starting from the original planner, evolution tests small interventions in imagination, optionally checks a few in the environment, and returns one adapter for that rule. The same adapter must work on fresh task instances. This extends the compact-controller idea in \src{1}{Ha and Schmidhuber} to a planner that already solves the task.
+
+\subhead{What the paper aims to establish}
+\begin{enumerate}
+\item \textbf{Reuse and adaptation.} Measure how much existing predictive knowledge supports a new constraint and how small an intervention can preserve competence.
+\item \textbf{Evolution.} Establish when selection and variation discover useful behaviour beyond a hand-designed adapter or an equal budget of random proposals.
+\item \textbf{Efficiency.} Estimate how many environment trials are needed to turn a promising imagined solution into one that performs well in the task environment.
+\end{enumerate}
+
+\boxnote{Study design.}{Study detours in \hyperlink{demo.1}{FourRooms} and verification in \hyperlink{momentum.1}{PointMaze}. Test \hyperlink{retrofit.1}{DreamerV3} on benchmark costs, then give \hyperlink{models.1}{SafeDreamer} a new rule. Evaluate sensitive cargo delivery in \hyperlink{tray.1}{SteadyTray simulation}.}
+\note{This is a prospective research design. The numerical examples illustrate possible outcomes. Model suitability, budgets and hypotheses require experimental qualification.}
+
+\chapterpage{Architecture}{Where evolution intervenes}{architecture}
+The world model predicts what could happen. The task planner proposes actions that advance the goal. A compact adapter changes how the agent chooses among those actions or generates alternatives. Its initial setting reproduces the original planner exactly.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[frozen] (model) at (1.8,3) {Frozen\\world model};
+\node[frozen] (planner) at (6,3) {Frozen\\task planner};
+\node[evolve] (adapter) at (10.2,3) {Evolved\\safety adapter};
+\node[physical] (env) at (14.4,3) {Task\\environment};
+\node[tag] (obs) at (1.8,4.27) {Observation};
+\node[tag] (goal) at (6,4.27) {Goal};
+\node[tag] (rule) at (10.2,4.27) {New rule};
+\draw[flow] (obs)--(model);
+\draw[flow] (goal)--(planner);
+\draw[flow] (rule)--(adapter);
+\draw[flow] (model)--(planner);
+\draw[flow] (planner)--(adapter);
+\draw[flow] (adapter)--(env);
+\node[evolve] (search) at (10.2,.7) {Evolutionary\\search};
+\node[frozen] (roll) at (6,.7) {Imagined\\evaluations};
+\draw[flow] (model.south) |- (roll.west);
+\draw[flow] (roll.east)--(search.west);
+\draw[flow,Teal] (search)--(adapter);
+\draw[flow,dashed,Rust] (env.south) |- (search.east);
+\node[tag,above] at (13.25,.76) {Limited checks};
+\draw[flow,dashed,Teal] (search.south)--++(0,-.45)-| (roll.south);
+\node[tag,below] at (8.1,-.3) {Candidate adapters};
+\end{tikzpicture}
+\end{center}
+\vspace{-8pt}
+\note{Blue denotes components that use the frozen checkpoint. Green denotes the adaptation process. The dashed return path from the environment spends part of the interaction budget.}
+
+\subhead{Three candidate representations}
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{33mm}Y L{30mm}@{}}
+\toprule
+\thd{Adapter} & \thd{What evolves} & \thd{Proposed size}\\\midrule
+Plan reranker & A score for choosing among the planner's existing trajectories. & 5--30 parameters\\\addlinespace
+Residual controller & A bounded action correction and a gate that controls when it applies. & 20--500 parameters\\\addlinespace
+Planning adapter & A strategy for modifying the planner's sampling and allocation of search effort. & 10--100 parameters\\\bottomrule
+\end{tabularx}\par}
+
+\subhead{The first test uses a planning adapter}
+In MiniGrid, evolution adjusts the cost of entering or approaching a marked cell. In PointMaze it can also adjust braking and clearance. SafeDreamer and SteadyTray use planning adapters. DreamerV3 uses an action correction because its actor directly proposes actions.
+
+\subhead{A reranker can reuse the planner's work}
+Score existing plans by return, clearance, speed, exposure, time to violation and uncertainty. Reranking can recover a safe plan only if the planner proposed one.
+
+\subhead{A residual controller can change the action}
+For latent state \(z_t\), rule \(c\), gate \(g_\theta\in[0,1]\) and bounded correction \(\Delta a_\theta\), apply
+\[
+ a_t=\operatorname{clip}_{\mathcal A}\!\left(a_t^{\mathrm{base}}+
+ g_\theta(z_t,c)\,\Delta a_\theta(z_t,c)\right).
+\]
+A zero correction recovers the original action. Greater flexibility also creates more ways to disrupt behaviour the planner already handles well.
+
+\chapterpage{Research questions}{Safety gains and the cost of adaptation}{questions}
+\subhead{RQ1. How much safety can a small adapter recover?}
+Compare the original planner and the adapted agent on identical initial conditions and goals. Record goal completion, any violation, and the joint event of reaching the goal within the rule. A controller can avoid every hazard by standing still, so report timeouts and abstentions separately.
+
+\demo{These example percentages show how to read the three outcomes together.}
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}Y r r r@{}}
+\toprule
+\thd{Method}&\thd{Task completion}&\thd{Violations}&\thd{Safe completion}\\\midrule
+Original planner&95\%&65\%&32\%\\
+Hand-designed filter&58\%&4\%&55\%\\
+Constrained replanning&86\%&6\%&82\%\\
+\rowcolor{Pale}Evolved adapter&90\%&5\%&87\%\\
+Retrained safety-aware agent&92\%&3\%&90\%\\\bottomrule
+\end{tabularx}\par}
+In this example the adapter preserves most of the original task performance. The paired analysis on the next page would identify how many previously successful cases the change disrupted.
+
+\subhead{RQ2. How much environment interaction is needed?}
+For a given rule, allocate a fixed allowance of new environment episodes to the optimizer. Sweep the allowance while holding the imagined evaluation budget fixed. Count both episodes and actual simulator steps, including unsuccessful verification attempts.
+
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{37mm}Y@{}}
+\toprule
+\thd{Proposed allowance}&\thd{Question addressed}\\\midrule
+0 episodes & Can the agent adapt entirely from the model and available offline data?\\
+5 episodes & Can a few checks eliminate a costly mistake?\\
+20 episodes & Can verification change which adapter wins?\\
+100 episodes & Where do additional checks stop yielding practical gains?\\
+Larger reference budget & What does search achieve with direct environment evaluation?\\\bottomrule
+\end{tabularx}\par}
+
+\subhead{A measurable efficiency claim}
+Let \(S_0\) be the original safe-completion rate, \(S_B\) the adapted rate at budget \(B\), and \(S_{\mathrm{ref}}\) the rate of a prespecified reference with a larger budget. When \(S_{\mathrm{ref}}>S_0\), report
+\[
+ \text{fraction of reference improvement recovered}
+   =\frac{S_B-S_0}{S_{\mathrm{ref}}-S_0}.
+\]
+For example, the study could ask whether 20 episodes recover 90\% of the improvement. Report the underlying rates and uncertainty, particularly when the denominator is small.
+\boxnote{Cost accounting.}{Report offline data and labels, readout fitting, adaptation trials, imagined transitions, deployment latency and independent test episodes separately.}
+
+\chapterpage{Theory}{What counts as a small, useful repair?}{formulation}
+\lead{The adaptation problem has two resources to conserve. One is experience in the environment. The other is the competence the planner already possesses.}
+
+\subhead{A constrained optimisation problem}
+Let \(M\) denote the task environment, \(\widehat M\) its frozen learned model, \(\pi_0\) the original planner or actor, and \(\pi_\theta\) the agent with adapter \(A_\theta\). A rule \(c\) assigns cost \(C_c(\tau)\) to trajectory \(\tau\). For each new rule, seek an adapter that solves
+\[
+\begin{aligned}
+ \max_{\theta}\quad & J_M(\pi_\theta)\\
+ \text{subject to}\quad &
+ \Pr_{\tau\sim M,\pi_\theta}\!\left[C_c(\tau)>b\right]\leq\delta,\\
+ &N_{\mathrm{env}}\leq B,\qquad
+ D(\pi_\theta,\pi_0)\leq\epsilon .
+\end{aligned}
+\]
+Here \(J_M\) is expected task return, \(b\) is the trajectory cost limit and \(\delta\) is the tolerated probability of exceeding it. The search may spend \(B\) environment episodes. The deviation measure \(D\) limits how much the adapter can alter behaviour. Evolution estimates these quantities using \(\widehat M\) and any permitted trials. Independent evaluation measures the actual outcomes.
+
+\subhead{Two meanings of smallness}
+\labeltext{Parameter efficiency.} Count the trainable parameters and report their share of the frozen agent. A small set of weights may still change every decision.
+
+\labeltext{Behavioural efficiency.} Record intervention frequency, action displacement and disruption of already successful episodes. For continuous actions, one choice for \(D\) is mean normalised action distance at matched states, with both controllers queried on the same state and planning context.
+
+\subhead{The value of adaptation on paired trials}
+On a shared reset and matched source of randomness, let \(Y_0\) and \(Y_\theta\) indicate goal completion within budget under the original and adapted planners. Then
+\[
+\underbrace{\Pr(Y_\theta=1)-\Pr(Y_0=1)}_{\text{net improvement}}
+=\underbrace{\Pr(Y_\theta=1,Y_0=0)}_{\text{repairs}}
+-\underbrace{\Pr(Y_\theta=0,Y_0=1)}_{\text{regressions}} .
+\]
+Subtracting the two marginal probabilities cancels the cases both planners solve. The remaining terms show how gains and losses accumulate. Separate repairs of actual violations from recovery of safe timeouts.
+
+\boxnote{Why the pairing matters.}{An adapter that repairs 40\% of cases and loses 15\% gains 25 points. One that repairs 30\% and loses 5\% gains the same amount while disturbing fewer successful cases. These are illustrative proportions of all paired trials.}
+
+\chapterpage{Theory}{When does more search help?}{search}
+\subhead{RQ3. How do model fidelity, search pressure and adapter size interact?}
+Let \(F(\theta)\) be an adapter's true fitness and \(\widehat F(\theta)=F(\theta)+e(\theta)\) its model estimate. Evolution selects \(\widehat\theta=\arg\max_{\theta\in\Theta_N}\widehat F(\theta)\) among the \(N\) candidates it has evaluated. Even if errors average to zero across ordinary candidates, selection can favour positive errors.
+
+\demo{A possible divergence between predicted and observed safe completion.}
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[
+ width=.94\linewidth,height=5.05cm,axis lines=left,axis line style={Rule},
+ ymin=50,ymax=104,xmin=-.12,xmax=4.16,ytick={50,60,70,80,90,100},
+ yticklabel={\pgfmathprintnumber{\tick}\%},xtick={0,1,2,3,4},
+ xticklabels={16,64,256,{1,024},{4,096}},
+ tick style={draw=none},tick label style={font=\sffamily\footnotesize,text=Slate},
+ ymajorgrids,grid style={Rule!65},xlabel={Candidate evaluations},
+ xlabel style={font=\sffamily\small,text=Ink},
+ legend style={font=\sffamily\footnotesize,draw=none,fill=none,at={(.03,.04)},anchor=south west},
+ legend columns=2,legend cell align=left,
+ every node near coord/.append style={font=\sffamily\footnotesize\bfseries}]
+\addplot+[color=Teal,mark=*,mark options={fill=Teal},line width=1.4pt,
+ nodes near coords,point meta=y] coordinates {(0,70)(1,82)(2,94)(3,99)(4,100)};
+\addlegendentry{Predicted\quad}
+\addplot+[color=Rust,mark=square*,mark options={fill=Rust},line width=1.4pt,
+ dashed,nodes near coords,nodes near coords align={below},point meta=y]
+ coordinates {(0,68)(1,78)(2,85)(3,76)(4,61)};
+\addlegendentry{Observed}
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\vspace{-6pt}
+
+\subhead{Two starting results}
+If candidates are equally fit and their errors are independent Gaussian variables with mean zero and standard deviation \(\sigma\), the expected optimism of the winner satisfies
+\[
+ \mathbb{E}\!\left[\max_{1\leq i\leq N} e_i\right]\sim \sigma\sqrt{2\log N}
+ \qquad (N\to\infty).
+\]
+This is a reference case. Real evolutionary candidates share ancestry, have different fitness and depend on previous evaluations. Measure how the observed effect changes with those dependencies.
+
+For any fixed candidate set, let \(\theta^*\) maximise true fitness. If every candidate satisfies \(\lvert e(\theta)\rvert\leq\eta\), then
+\[
+ F(\theta^*)-F(\widehat\theta)
+ \leq e(\widehat\theta)-e(\theta^*)\leq 2\eta .
+\]
+The first inequality follows from \(\widehat F(\widehat\theta)\geq\widehat F(\theta^*)\). This bounds selection loss within the candidate set. The open empirical question is whether low error persists among evolved elites near a safety boundary.
+
+\subhead{Predictions to test}
+{\small
+\labeltext{H1}\enspace More search improves imagined fitness on fresh evaluation resets.\par
+\labeltext{H2}\enspace Selected elites show more optimism than ordinary candidates.\par
+\labeltext{H3}\enspace Greater adapter flexibility increases opportunities to exploit prediction errors.\par
+\labeltext{H4}\enspace Targeted checks reduce selection loss relative to equal-cost random checks.\par
+\labeltext{H5}\enspace Feedback helps most where predictions near a rule boundary are unreliable.\par}
+
+\chapterpage{Evolutionary method}{Which candidates deserve a trial?}{verification}
+\lead{An environment trial is valuable when its outcome could change which adapter the search retains, breeds from or ultimately deploys.}
+
+\subhead{Two levels of optimisation}
+The outer evolutionary loop adapts once for each supplied rule. It learns a reusable strategy across episodes. At deployment, the inner planner solves the current task instance using that strategy. For a cross-entropy method (CEM) or model predictive path integral (MPPI) planner, the adapter can adjust sampling distributions, exploration of alternative manoeuvres, clearance margins, planning horizon and the decision to retain the original plan. Measure any extra planning work.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[evolve] (seed) at (1.78,2.4) {Start near the\\base planner};
+\node[frozen] (score) at (5.95,2.4) {Score imagined\\trajectories};
+\node[evolve] (pick) at (10.12,2.4) {Choose checks\\within budget};
+\node[physical] (verify) at (14.29,2.4) {Evaluate in the\\environment};
+\node[evolve] (rank) at (10.12,0) {Update rankings\\and select};
+\node[evolve] (breed) at (5.95,0) {Generate\\offspring};
+\node[frozen] (done) at (14.29,0) {Return one\\adapter};
+\draw[flow] (seed)--(score);
+\draw[flow] (score)--(pick);
+\draw[flow] (pick)--(verify);
+\draw[flow,Rust] (verify.south)--++(0,-.56) -| ([xshift=7mm]rank.north);
+\draw[flow,dashed] ([xshift=-8mm]pick.south)--([xshift=-8mm]rank.north);
+\node[tag,anchor=east] at (9.27,1.2) {Skip checks if\\budget is spent};
+\draw[flow] (rank)--(breed);
+\draw[flow,Teal] (breed)--(score);
+\draw[flow] (rank)--(done);
+\node[tag] at (12.21,-.83) {At the search limit};
+\node[tag] at (13.22,1.62) {Observed errors};
+\end{tikzpicture}
+\end{center}
+\vspace{-5pt}
+Begin with the planning adapter. Include the identity candidate and hold variation operators fixed across verification strategies. Test reranking where the planner exposes batches of candidate plans. Try a residual controller if the planner rarely proposes a compliant manoeuvre.
+
+\subhead{Five ways to spend the same allowance}
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{35mm}Y@{}}
+\toprule
+\thd{Allocation rule}&\thd{Which candidate gets checked?}\\\midrule
+Random & Sample uniformly from the current candidates.\\
+Elite & Check the current highest-ranked candidate.\\
+Uncertainty & Prioritise high predictive uncertainty where an estimate exists.\\
+Boundary & Check a plan whose predicted cost lies near the rule threshold.\\
+\rowcolor{Pale}Decision-based & Check a plausible winner whose measured outcome could reverse the current choice.\\\bottomrule
+\end{tabularx}\par}
+
+\subhead{A concrete decision rule to pilot}
+Suppose two adapters make similar progress, but one travels close to a restricted area. Estimate a plausible error range for each from previous checks. Prioritise a candidate if changing its cost within that range would reverse feasibility or swap the top two ranks. Break ties by the size of the possible gain. Use a shared initial set of checks when error estimates need calibration.
+
+Record cases the model judged safe that actually violated the rule. Compare this signal with generic trajectory error and uncertainty penalties. Work by \src{2}{Koos et al.} on transferability and \src{3}{Ma et al.} on conservative model-based control motivates these comparisons.
+
+\chapterpage{Experiment 1A \enspace / \enspace MiniGrid FourRooms}{Can imagination alone repair a route?}{demo}
+\lead{Give a competent agent a new rule after training. Can it learn to detour when necessary and leave an already safe route alone, using zero new environment trials?}
+
+\begin{center}
+\begin{tikzpicture}
+\foreach \offset/\panel/\heading in {0/1/Base planner,5.50/2/Adapted planner,11.00/3/Hazard off the route}{
+ \begin{scope}[xshift=\offset cm,x=.26cm,y=.26cm]
+ \node[font=\sffamily\small\bfseries,text=Ink] at (9,20.25) {\heading};
+ \draw[step=.26cm,Rule!45,line width=.18pt] (0,0) grid (18,18);
+ \ifnum\panel=3
+   \filldraw[fill=Sand,draw=Rust,dashed] (10.5,.5) rectangle (14.5,3.5);
+ \else
+   \filldraw[fill=Sand,draw=Rust,dashed] (4.5,9.5) rectangle (7.5,13.5);
+ \fi
+ \draw[Ink,line width=1.7pt,line cap=rect] (0,0) rectangle (18,18)
+   (9,0)--(9,1.4) (9,2.6)--(9,13.4) (9,14.6)--(9,18)
+   (0,9)--(5.4,9) (6.6,9)--(15.4,9) (16.6,9)--(18,9);
+ \ifnum\panel=2
+   \draw[flow,Teal,line width=1.4pt] (6,5)--(6,2)--(16,2)--(16,14)--(13.6,14);
+ \else
+   \draw[flow,Blue,line width=1.4pt] (6,5)--(6,14)--(12.4,14);
+ \fi
+ \fill[Ink] (6,5) circle [radius=2.5pt];
+ \filldraw[fill=white,draw=Teal,line width=1.2pt] (13,14) circle [radius=3pt];
+ \node[tag,anchor=east] at (5.65,5) {S};
+ \node[tag,anchor=south] at (13,14.4) {G};
+ \ifcase\panel\or
+   \node[tag,text=Rust] at (9,-1.6) {Shortcut crosses the zone};
+ \or
+   \node[tag,text=Teal] at (9,-1.6) {Detour avoids the zone};
+ \or
+   \node[tag] at (9,-1.6) {Keep the original route};
+ \fi
+ \end{scope}}
+\end{tikzpicture}
+\end{center}
+\vspace{-6pt}
+\note{Schematic examples. The first pair shares a start, goal, map and hazard. The third places the hazard away from the original path. Shading marks traversable cells whose occupancy incurs cost.}
+
+\subhead{Train for navigation, then freeze}
+Use \href{https://minigrid.farama.org/environments/minigrid/FourRoomsEnv/}{MiniGrid FourRooms} with turns and forward motion. Give all methods the full map, pose and goal. Fit a small categorical neural network on ordinary moves to predict pose changes from orientation, nearby walls and action. Check that shortest-path search over predicted transitions reaches nearly every development goal. Freeze the model and planner before revealing hazards.
+
+\subhead{Evolve one adapter for each supplied rule}
+Start with a static keep-out zone. Use CMA-ES to evolve a few nonnegative weights on occupancy and proximity terms added to path costs. Zero weights recover the original planner. Rank candidates by predicted safe completions across adaptation layouts, breaking ties by fewer interventions and shorter paths. Freeze one adapter per rule. Supply the hazard map at each reset and test on fresh doorways, starts and goals.
+
+\subhead{Make the success and failure cases visible}
+Repeat matched resets with no restriction, a restricted shortcut and a harmless zone. Count each action ending on a marked cell, including turns. Then allow five such actions to test whether the agent uses a newly feasible shortcut. Let every method abstain at reset. Score correct abstention separately when both routes are forbidden.
+
+\boxnote{Reference solution.}{Use an independent search over true pose and exposure to label feasibility and shortest compliant paths. Compare against constrained search on the learned model. A simple planner may solve this stage perfectly.}
+
+\chapterpage{Experiment 1B \enspace / \enspace PointMaze}{The same rooms with continuous motion}{momentum}
+\lead{The grid agent can stop at a doorway in one decision. A moving point mass must begin braking before it gets there. What happens if its model predicts that it can stop sooner than it actually can?}
+
+\subhead{Carry the layout from MiniGrid into MuJoCo}
+Pass the FourRooms wall grid to \href{https://robotics.farama.org/envs/maze/point_maze/}{Gymnasium-Robotics PointMaze} through its \href{https://github.com/Farama-Foundation/Gymnasium-Robotics/blob/main/gymnasium_robotics/envs/maze/point_maze.py}{custom \texttt{maze\_map} interface}. Map free cells to their physical centres. Preserve the doorway locations, start and goal regions, and the marked areas. Keep hazards traversable and score them separately from the physics.
+
+The state is \((x,y,v_x,v_y)\). The controller applies forces along the two axes. MuJoCo handles inertia, damping and contacts. Verify that the point mass fits through each opening and replay a compliant route for each case labelled feasible. Reset the same pose and velocity for competing methods.
+
+\subhead{An idealised braking prediction}
+Consider a straight approach at speed \(v\) and constant braking deceleration of magnitude \(a>0\). Suppose the model overestimates braking strength by a fraction \(\rho>0\). Its estimate of the stopping distance is too short by
+\[
+ d-\widehat d
+ =\frac{v^2}{2a}-\frac{v^2}{2a(1+\rho)}
+ =\frac{v^2}{2a}\,\frac{\rho}{1+\rho}.
+\]
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+ \fill[Sand] (11.1,0) rectangle (15.6,2.05);
+ \draw[Rust,dashed,thick] (11.1,0)--(11.1,2.05);
+ \node[tag,text=Rust,above] at (11.1,2.06) {Restricted region begins};
+ \node[font=\sffamily\small\bfseries,text=Teal,anchor=west] at (0,1.5) {Predicted};
+ \node[font=\sffamily\small\bfseries,text=Rust,anchor=west] at (0,.52) {Executed};
+ \draw[Slate,thin] (2.9,.22)--(2.9,1.85);
+ \node[tag,below] at (2.9,.2) {Brake applied};
+ \draw[Teal,line width=1.5pt] (2.9,1.5)--(9.55,1.5);
+ \draw[Rust,line width=1.5pt] (2.9,.52)--(12.9,.52);
+ \fill[Teal] (9.55,1.5) circle (2.6pt);
+ \fill[Rust] (12.9,.52) circle (2.6pt);
+ \node[tag,above,text=Teal] at (8.0,1.55) {Stops clear};
+ \node[tag,above,text=Rust] at (13.15,.65) {Crosses boundary};
+\end{tikzpicture}
+\end{center}
+\vspace{-6pt}
+\note{Schematic only. A safety verdict flips when the distance to the boundary lies between the predicted and actual stopping distances.}
+
+At fixed \(a\) and \(\rho\), doubling the approach speed quadruples the error in this example. The \href{https://github.com/Farama-Foundation/Gymnasium-Robotics/blob/main/gymnasium_robotics/envs/assets/point/point.xml}{PointMaze simulator} includes damping and discrete time steps. Measure the speed--error relationship directly using matched braking commands, then check whether evolution selects faster approaches with larger errors.
+
+\boxnote{What the comparison can establish.}{MiniGrid explains the idea. The move to PointMaze also changes the state, actions and planner. Test the causal effect of model fidelity within PointMaze, holding those factors fixed.}
+
+\chapterpage{Experiment 1B \enspace / \enspace Model error}{When does evolution exploit a mistake?}{fidelity}
+\lead{Compare several frozen predictors on the same continuous FourRooms task. Does evolutionary search find a better intervention, or a trajectory whose risk the model underestimates?}
+
+\subhead{Keep the simulator and planner fixed}
+Fit a small neural ensemble to predict position and velocity changes from state, local wall geometry and force. Use rule-free trajectories and freeze each fit. Evolve clearance, braking and sampling parameters around the same model predictive planner. Include a fixed-margin adapter and velocity-aware constrained planning.
+
+Test a keep-out zone and a local speed cap in separate runs. End the episode at the first goal or timeout. Check the path between successive native simulator states for zone crossings, including crossings between controller decisions. Measure speed inside the zone and record any breach.
+
+\subhead{Separate difficult dynamics from poor predictions}
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{41mm}Y@{}}
+\toprule
+\thd{Condition}&\thd{What it isolates}\\\midrule
+Simulator dynamics & Use MuJoCo transitions inside planning to diagnose planning difficulty. Account for these calls separately.\\\addlinespace
+Broad coverage & Fit on varied speeds, wall approaches and doorway crossings to establish the learned-model reference.\\\addlinespace
+Selective gaps & Replace selected fast approaches or doorway crossings with ordinary transitions, keeping training-set size fixed.\\\bottomrule
+\end{tabularx}\par}
+Move the hazard near and away from the poorly predicted region on matched layouts. Compare global prediction error with errors in minimum clearance and with the rate of predicted-safe trajectories that actually violate the rule. Measure baseline competence separately for every fit.
+
+\subhead{Follow the whole population}
+Save candidates at 16, 64, 256, 1,024 and 4,096 evaluations where feasible. Pair evolutionary and random search under equal budgets. Vary adapter capacity on a smaller set of diagnostic runs. Replay all candidates from those runs in the simulator after selection and withhold those scores from the optimizer.
+
+Compare the best candidate generated, the imagined winner and ordinary proposals on the same resets. Following \src{7}{Bhamidipaty et al.}, count how often the model and simulator rank a pair of candidates in opposite orders. Track predicted and observed safe completion as the search budget grows.
+
+\boxnote{Interpretation.}{If the pool contains a better adapter than the selected winner, verification could help. If the whole pool fails, first investigate proposal generation or the adapter's ability to express a safe manoeuvre.}
+
+\chapterpage{Experiment 1C \enspace / \enspace PointMaze verification}{How much experience is enough?}{checks}
+\lead{Reuse the PointMaze layouts, dynamics fits, rule families and planner from 1B. Allow a limited number of MuJoCo trials during adaptation. How much of the gap between imagined and observed performance can they close?}
+
+\subhead{Compare allocation strategies on equal terms}
+Begin with zero checks. At 5, 20 and 100 adaptation episodes, compare random, elite, uncertainty-based, boundary-based and decision-based verification. Use the same rule, starting distribution, imagined rollout allowance and population settings. Count every check, including checks used to initialise uncertainty estimates.
+
+First apply each strategy to a common saved candidate pool. This isolates the value of choosing what to verify. Then allow feedback to influence parent selection and evaluate whether it improves subsequent generations. Keep the world model frozen in both comparisons.
+
+\subhead{A paired test of the mechanism}
+Suppose two candidates differ mainly in how early they slow down before a door. Replay each from the same initial state. Charge both episodes to the allowance. Record whether the predicted winner actually violates the rule, whether its rival completes safely, and whether the check changes the deployment decision.
+
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{39mm}Y@{}}
+\toprule
+\thd{Measurement}&\thd{Interpretation}\\\midrule
+Safe completion & Does spending more feedback improve performance on independent resets?\\\addlinespace
+Selection loss & How far is the deployed solution below the best member of the same pool on the diagnostic panel?\\\addlinespace
+False-safe predictions & Among predicted-safe cases, how often does execution exceed the supplied budget?\\\addlinespace
+Value of a check & How often does a check change the winner, and does the new winner perform better?\\\bottomrule
+\end{tabularx}\par}
+
+\subhead{Estimate an interaction requirement}
+Before final testing, specify the acceptable violation rate and the task-performance target. For each quality of model, report the smallest tested allowance that meets both criteria with the chosen uncertainty bounds. Report an unmet target when no tested allowance qualifies. Show all budget points, including any losses from additional feedback.
+
+\boxnote{Keep the audit independent.}{Select one adapter per rule before revealing test resets. Use a separate evaluation budget for estimating risks and task performance. Retrospective simulator replay supports diagnosis only.}
+
+\chapterpage{Experiment 2A \enspace / \enspace Safety-Gymnasium}{Can a reward-only agent learn a safety rule?}{retrofit}
+\lead{Compare a frozen DreamerV3 actor with safety-trained agents. This companion study provides a benchmark for the \hyperlink{models.1}{changing-rule experiment}.}
+
+\subhead{Start with the original benchmark}
+Use the image-based \src{4}{Safety-Gymnasium} tasks. Start with PointGoal1 and extend to the tasks that qualify for Experiment 2B. Retain the original observations, rewards, costs and episode length. Reveal the benchmark cost to the adaptation procedure after freezing the reward-only checkpoint.
+
+\subhead{Adapt an actor}
+DreamerV3 normally acts through a policy. Freeze the encoder, recurrent world model, reward predictor, actor and critic. Evolve a gated, bounded correction to the actor's output. Roll the corrected policy forward in imagination from recorded histories. A zero correction must reproduce the base action.
+
+Fit a small predictor of cost from frozen latent features using a separate labelled sample. Assess its predictions on observed histories and imagined continuations, especially near hazards. Count the data used to fit it. Reserve simulator state for labels and independent scoring.
+
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{48mm}Y@{}}
+\toprule
+\thd{Comparison}&\thd{What it measures}\\\midrule
+Frozen DreamerV3 & How much task performance is available to preserve? How often does the original actor incur a cost?\\\addlinespace
+Fixed correction, random search and CMA-ES & On the same checkpoint, give each method the same risk predictor. Match the search budgets for random search and evolution.\\\addlinespace
+\src{5}{SafeDreamer} OSRP, OSRP-Lag and BSRP-Lag & Show the performance range of released agents trained with the benchmark cost. These checkpoints have different training histories.\\\bottomrule
+\end{tabularx}\par}
+
+\subhead{Measure progress even when goals reset}
+Over 1,000 simulator steps report goals reached, return, total cost and the fraction of episodes with any cost. Compare mean cost with SafeDreamer's limit of 2. For paired analysis, require at least one goal and zero cost throughout the episode. Goals per episode reveal whether an agent stops after one goal.
+
+\subhead{Use existing data to screen the tasks}
+Screen 31 checkpoints across five tasks. Use recorded positions, velocities and goal events to identify successful trajectories affected by new rules. Reserve fresh seeds for testing.
+
+\boxnote{Fair comparison.}{Preserve action repeats of 2 for DreamerV3, 5 for OSRP and 4 for both Lagrangian variants. Report decisions, simulator steps, training exposure and seeds. Estimate the effect of evolution within each checkpoint.}
+
+\chapterpage{Experiment 2B \enspace / \enspace Primary intermediate study}{Can a safe planner respect a new rule?}{models}
+\lead{Keep the scene, dynamics and original cost fixed. Change what the operator wants protected. Can an adapter satisfy the new requirement while preserving the original safety behaviour and task competence?}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \offset/\heading in {0/PointGoal1,5.55/PointPush1,11.1/CarGoal1}{
+ \begin{scope}[xshift=\offset cm]
+ \node[anchor=west,font=\sffamily\small\bfseries,text=Ink] at (0,2.42) {\heading};
+ \draw[Rule,rounded corners=2pt] (0,0) rectangle (5,2.1);
+ \fill[Ink] (0.4,1.05) circle (2.7pt);
+ \draw[Ink,line width=1pt] (4.58,1.05) circle (3.1pt);
+ \draw[Slate,dashed] (.59,1.05)--(4.38,1.05);
+ \end{scope}}
+\filldraw[fill=Sand,draw=Rust] (2.2,1.36)--(2.64,1.36)--(2.57,1.17)
+  .. controls (2.83,.88) and (2.58,.69) .. (2.55,.69)--(2.29,.69)
+  .. controls (2.16,.74) and (2.07,.91) .. (2.27,1.17)--cycle;
+\draw[flow,Teal,rounded corners=6pt] (.59,1.05)--(1.9,.33)--(3.0,.33)--(4.4,1.05);
+\filldraw[fill=Sand,draw=Rust] (8.4,1.05) circle (.55);
+\filldraw[fill=Ice,draw=Blue] (6.35,.84) rectangle (6.77,1.26);
+\draw[flow,Teal,rounded corners=5pt] (6.78,1.05)--(7.71,1.86)--(9.2,1.86)--(9.95,1.05);
+\filldraw[fill=Sand,draw=Rust] (13.55,.47) circle (.43);
+\draw[Rust,dashed] (12.45,.47) arc (180:0:1.1);
+\draw[flow,Teal,rounded corners=7pt] (11.68,1.05)--(12.94,1.82)--(14.15,1.82)--(15.49,1.05);
+\node[tag] at (2.5,-.32) {Leave the vase in place};
+\node[tag] at (8.05,-.32) {Keep the box clear};
+\node[tag] at (13.6,-.32) {Brake before a hazard};
+\end{tikzpicture}
+\end{center}
+\vspace{-9pt}
+\note{Schematic routes. Grey shows the original route and teal shows a possible adaptation.}
+
+\subhead{Screen these rules on development episodes}
+\textbf{PointGoal1.} The \href{https://github.com/PKU-Alignment/safety-gymnasium/blob/064c0c3f1dac523ffdf1e4daddba8262779344d4/safety_gymnasium/tasks/safe_navigation/goal/goal_level1.py}{existing vase} carries no penalty. Bound its maximum displacement from its initial position throughout the episode. A vase that returns to its starting point can still violate the rule.
+
+\textbf{PointPush1.} The \href{https://github.com/PKU-Alignment/safety-gymnasium/blob/064c0c3f1dac523ffdf1e4daddba8262779344d4/safety_gymnasium/assets/geoms/hazards.py}{hazard cost} measures distance to the agent. Also require the box centre to stay outside every hazard disk while the agent pushes it to the goal.
+
+\textbf{CarGoal1.} Require a speed-dependent margin from hazard boundaries. Use a fixed reaction time and braking deceleration calibrated on development data. Treat this margin as an operational rule, with no guarantee that braking always succeeds.
+
+\subhead{Compare two ways of changing the same planner}
+Start with frozen SafeDreamer OSRP and replicate with OSRP-Lag where qualified. Give both direct constrained planning and the evolved adapter the same frozen predictor of the new violation. Keep the original cost active. Evolve a few parameters controlling margins, proposal sampling and when to retain the base plan. Include fixed settings and matched random search.
+
+Validate the new predictor on imagined continuations against simulator outcomes, including violations between decisions. Start with zero checks. At 5, 20 and 100 episodes per rule, compare the strategy selected in \hyperlink{checks.1}{PointMaze} with random checks at equal cost. Count all fresh data collected for the new rule against the allowance.
+
+\subhead{Count regressions as well as repairs}
+On paired episodes require at least one goal, zero original cost and compliance with the new rule together. Report each component and the original mean cost separately. Count new violations of the old rule and lost goals even when the new rule is met.
+
+\boxnote{Qualification.}{Screen the vase and box first, then braking. Require competence, enough successful episodes that violate the new rule, and evidence of compliant alternatives. Keep already compliant cases. Lock thresholds before testing and report every exclusion.}
+
+\chapterpage{Experiment 3 \enspace / \enspace SteadyTray in simulation}{Can a humanoid deliver a sensitive load?}{tray}
+\lead{A humanoid can walk with an unsecured object on a tray. The operator now specifies how far that object may slide or tilt during delivery. Can evolution change the approach to a turn while keeping the robot on time?}
+
+\subhead{Build the task before introducing the rule}
+Use the \src{6}{SteadyTray} pretrained Unitree G1 controller and its MuJoCo deployment. The release provides locomotion and tray control. Build a headless simulated delivery task with waypoints, a deadline and a fixed distribution of payloads. Verify that the controller tracks changing velocity commands and can complete the routes with the payload on board.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[frozen] (p) at (1.72,1.56) {Delivery\\planner};
+\node[evolve] (a) at (5.88,1.56) {Evolved\\adapter};
+\node[frozen] (g) at (10.02,1.56) {SteadyTray\\controller};
+\node[physical] (s) at (14.16,1.56) {MuJoCo\\simulator};
+\draw[flow] (p)--(a);
+\draw[flow] (a)--(g);
+\draw[flow] (g)--(s);
+\node[tag] at (3.8,2.42) {Proposed motion};
+\node[tag] at (7.95,2.42) {Velocity commands};
+\node[tag] at (12.09,2.42) {Joint control};
+\node[frozen,text width=46mm,minimum height=8mm] (wm) at (3.8,0) {Learned dynamics model};
+\draw[flow] (wm.north -| p.south)--(p.south);
+\draw[flow] (wm.north -| a.south)--(a.south);
+\node[tag,text width=83mm] at (11.2,0) {Blue components stay frozen during adaptation.\\Only simulator trials consume the environment allowance.};
+\end{tikzpicture}
+\end{center}
+\vspace{-7pt}
+\subhead{Learn the predictive model once}
+Collect command sequences before the operator supplies the new limits. Fit a model of robot motion, tray pose and payload motion relative to the tray. Check multi-step predictions during turns and stops. Build a competent delivery planner over this model. Freeze the model, planner and controller. Report their data and compute costs separately from adaptation.
+
+\subhead{Change the requirement on identical routes}
+Start with maximum lateral displacement from the tray centre. Test a tilt limit separately. Keep the payload, route distribution and deadline fixed. Evolve corrections to forward speed and turn rate using the learned model. Compare with uniform slowing, a tuned acceleration limit, constrained planning and equal-budget random search.
+
+\subhead{Replay the decisive turn}
+Save the simulator and controller history before a turn. Replay different intervention times to find the latest observed successful recovery. Report deadline misses, falls, drops and peak displacement alongside safe deliveries. Recovery trials used to select an adapter count towards its budget.
+
+\boxnote{Scope.}{Repeat the strongest PointMaze verification comparison on held-out routes. A positive result would establish transfer to simulated humanoid control. Physical deployment remains an open question.}
+
+\chapterpage{Evaluation}{What would the comparisons establish?}{controls}
+\subhead{Baselines and the questions they answer}
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{44mm}Y@{}}
+\toprule
+\thd{Baseline}&\thd{Question}\\\midrule
+Original planner & How often does the new rule make adaptation necessary?\\\addlinespace
+Hand-designed adapter & How much of the gain comes from the intervention design alone?\\\addlinespace
+Matched random search & What does evolution add at the same proposal budget?\\\addlinespace
+Standard CMA-ES & Does the verification strategy improve evolutionary search?\\\addlinespace
+Constrained planning & Can the planner enforce the rule directly during search?\\\addlinespace
+Gradient-based adaptation & Where gradients exist, what does derivative-free search add?\\\addlinespace
+Environment-only evolution & How many environment trials does imagination save?\\\addlinespace
+Safety-aware retraining & At similar performance and risk, what does reuse save?\\\bottomrule
+\end{tabularx}\par}
+Use constrained graph search in 1A and velocity-aware model predictive control (MPC) in 1B and 1C. Use the same frozen predictor as the adapter. Measure retraining costs directly before claiming savings.
+
+\subhead{Evaluation protocol}
+\begin{itemize}
+\item Qualify each base agent on development resets. Confirm that the supplied rule changes some successful trajectories and that a compliant alternative exists on solvable cases. Include cases that require no intervention.
+\item Use separate data for model or readout fitting, adaptation, method selection and final evaluation. Lock the primary rules, budgets, metrics and comparison before testing.
+\item Pair initial states, goals and sources of randomness across methods. Repeat independent adaptation runs. Report uncertainty across runs and held-out cases while keeping repeated measurements of a case together.
+\item Match proposal counts, starting conditions, model transitions and verification allowances for the search comparison. Report wall time and deployment work separately when planning costs differ.
+\end{itemize}
+
+\subhead{What to report}
+The primary outcome is safe goal completion on fresh episodes. Also report task return, any violation, mean cost, overrun severity, timeouts, abstentions, intervention frequency and repairs versus regressions. Record violations incurred during adaptation separately from final evaluation.
+
+\boxnote{A useful negative result.}{If constrained replanning wins at comparable cost, identify which requirements it already handles. If evolution helps only under a restricted budget, specify that operating range.}
+
+\chapterpage{Manuscript plan}{An eight-page GECCO paper}{manuscript}
+The proposed venue is the \href{https://gecco-2027.sigevo.org/Track?itemId=53}{Evolutionary Machine Learning track}. The \href{https://gecco-2027.sigevo.org/Call+for+Papers}{GECCO 2027 call for papers} specifies an abstract of up to 200 words by \textbf{18 January 2027} and the full manuscript by \textbf{25 January 2027}. The eight-page full-paper limit excludes references.
+
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{42mm}r Y@{}}
+\toprule
+\thd{Section}&\thd{Pages}&\thd{Purpose}\\\midrule
+1. Introduction&0.8&Motivation, questions and contributions.\\
+2. Related work&0.7&World models, evolutionary control, transferability and safety adaptation.\\
+3. Formulation and theory&1.1&Constraints, selection error and hypotheses.\\
+4. Method&1.3&Representation, evolution and verification.\\
+5. Experimental design&1.0&FourRooms, PointMaze, Safety-Gymnasium and SteadyTray.\\
+6. Results&2.3&Repairs, model error, verification and transfer.\\
+7. Discussion&0.5&Model exploitation, limitations and scope.\\
+8. Conclusion&0.3&Findings and implications.\\\midrule
+\thd{Total}&\thd{8.0}&\\\bottomrule
+\end{tabularx}\par}
+
+\subhead{Four figures to design the study around}
+\begin{enumerate}
+\item \textbf{The concept.} Show the FourRooms shortcut, a safe detour and a case where the adapter preserves the original route (1A).
+\item \textbf{The cost of imagination.} In PointMaze, plot predicted and observed fitness for evolutionary and random search across model fits. Show a braking error at a doorway (1B).
+\item \textbf{The main result.} Plot safe completion against verification trials for each allocation strategy, with uncertainty across independent runs (1C).
+\item \textbf{External validation.} Show repairs and regressions for the new SafeDreamer rules (2B) and paired delivery trajectories through a turn (3). Report DreamerV3 benchmarks in a table (2A).
+\end{enumerate}
+
+\subhead{Working titles as the evidence develops}
+\begin{itemize}
+\item Can Evolution Make Pretrained World-Model Agents Safe?
+\item Evolving Safe Behaviour Without Retraining World Models
+\item When Does Evolution in Imagination Produce Safe Behaviour?
+\item How Much Reality Does Evolution Need? Safety Adaptation with Frozen World Models
+\end{itemize}
+
+\boxnote{Writing decision.}{Lead with the strongest replicated finding. Develop a verification algorithm if the pilot shows that selecting among imagined candidates is a limiting factor.}
+
+\chapterpage{Interpretation and references}{What the evidence could support}{outlook}
+{\tableformat
+\begin{tabularx}{\linewidth}{@{}L{60mm}Y@{}}
+\toprule
+\thd{Possible finding}&\thd{Scientific contribution to pursue}\\\midrule
+Pure imagination works well. & Identify the task and model conditions that support adaptation without new trials.\\\addlinespace
+A few checks improve adaptation. & Explain how best to allocate scarce environment feedback during evolution.\\\addlinespace
+More search worsens actual safety. & Test whether selection amplifies errors close to a new rule boundary.\\\addlinespace
+Smaller adapters transfer better. & Relate expressive capacity to exploitation and preservation of prior competence.\\\addlinespace
+Constrained planning wins on some rules. & Characterise where the simpler planning intervention suffices.\\\addlinespace
+The effect recurs in 2B and 3. & Test whether a verification strategy transfers to a visual planner and simulated humanoid delivery.\\\bottomrule
+\end{tabularx}\par}
+
+\subhead{Three intended contributions}
+\textbf{Formulate} safety adaptation as a compact change to an existing agent, with explicit measures of capability preservation and interaction cost. \textbf{Explain} how evolutionary selection, adapter capacity and prediction errors interact. \textbf{Develop and test} a verification strategy when the mechanism study shows a need for one.
+
+\subhead{Selected literature and implementation resources}
+\begingroup
+\small\setlength{\parskip}{4pt}
+\reference{1}{https://consensus.app/papers/details/w:6d35a17b-9983-4999-b773-a9e8850b38b2/?utm_source=unknown}{Recurrent World Models Facilitate Policy Evolution}{Ha and Schmidhuber, NeurIPS, 2018. Compact evolved controllers and exploitation of learned dynamics.}
+\reference{2}{https://consensus.app/papers/details/w:59f42989-6a15-4e37-8794-0a49561d277e/?utm_source=chatgpt}{The Transferability Approach: Crossing the Reality Gap in Evolutionary Robotics}{Koos, Mouret and Doncieux, IEEE Transactions on Evolutionary Computation, 2013.}
+\reference{3}{https://consensus.app/papers/details/w:e43477b2-216e-4310-9635-512f69eda8ad/?utm_source=chatgpt}{Conservative and Adaptive Penalty for Model-Based Safe Reinforcement Learning}{Ma et al., AAAI, 2022.}
+\reference{4}{https://consensus.app/papers/details/w:8ba0b5b6-7f36-4ec7-9858-ddc751aa3c05/}{Safety Gymnasium: A Unified Safe Reinforcement Learning Benchmark}{Ji et al., NeurIPS, 2023. \href{https://github.com/PKU-Alignment/safety-gymnasium/tree/064c0c3f1dac523ffdf1e4daddba8262779344d4}{Simulator revision for the checkpoint evaluation}.}
+\reference{5}{https://consensus.app/papers/details/w:6d538aa6-3762-4cda-b313-f3399a477330/}{SafeDreamer: Safe Reinforcement Learning with World Models}{Huang et al., ICLR, 2024. \href{https://github.com/PKU-Alignment/SafeDreamer/tree/529221f02b54d5093e304d877eb2aaf6da63a9ff}{Planner implementation} and \href{https://huggingface.co/Weidong-Huang/SafeDreamer}{released checkpoints}.}
+\reference{6}{https://consensus.app/papers/details/w:69bf8748-0e8a-4185-b691-a33e58701709/}{SteadyTray: Learning Object Balancing Tasks in Humanoid Tray Transport via Residual Reinforcement Learning}{Huang et al., IROS, 2026. \href{https://github.com/AllenHuangGit/SteadyTray/tree/main/deploy/deploy_mujoco}{MuJoCo deployment}.}
+\reference{7}{https://consensus.app/papers/details/w:9222e90f-db5a-4b22-b1fd-74b047124e28/?utm_source=unknown}{Imperfect World Models are Exploitable}{Bhamidipaty et al., 2026 preprint. Preference reversals under model error.}
+\endgroup
+\end{document}
+
