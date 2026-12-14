@@ -10,6 +10,8 @@ INTRO = """# FourRooms and PointMaze
 
 Open index.html in a browser to explore the results and play the captioned film offline.
 Select a row to inspect the exact number of repairs, violations and regressions.
+Open trials.html to compare methods on any paired reset, replay FourRooms and inspect
+the recorded PointMaze boundary measurements. Keep both HTML files together for links.
 The primary and follow-up panels have independent sets of layouts.
 
 - report/report.pdf covers the design, results, limitations and full comparison tables.
@@ -38,6 +40,7 @@ def make(root: Path):
     """Package only complete results, leaving large raw bundles in the private release."""
     required = [
         "index.html",
+        "trials.html",
         "report/report.pdf",
         "report/navigation_source.zip",
         "media/overview.mp4",
@@ -56,7 +59,7 @@ def make(root: Path):
     ]
     if any(not (root / f).is_file() for f in required):
         raise ValueError("Expected a completed navigation study")
-    names = [Path("index.html")]
+    names = [Path("index.html"), Path("trials.html")]
     for part, formats in [
         ("media", {".md", ".mp4", ".png", ".json"}),
         ("analysis", {".csv", ".gz"}),

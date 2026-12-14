@@ -10,6 +10,50 @@ except ImportError:
 
 @unittest.skipIf(pd is None, "reporting extras unavailable")
 class EvidenceTests(unittest.TestCase):
+    def test_viewer_detects_swapped_trials_with_unchanged_totals(self):
+        from experiments.navigation.validate import compare_records
+
+        rows, encoded = [], []
+        for case, outcome in [(12, True), (18, False)]:
+            rows.append(
+                dict(
+                    budget=0,
+                    condition="door",
+                    case=case,
+                    seed=1,
+                    method="base",
+                    safe=outcome,
+                    violation=not outcome,
+                    cost=int(not outcome),
+                    steps=1,
+                    abstain=False,
+                    oracle=1 if outcome else None,
+                )
+            )
+            item = dict(
+                actions="2",
+                path=[80, 84],
+                hits=int(not outcome),
+                safe=outcome,
+                bad=not outcome,
+                abstain=False,
+            )
+            encoded.append(
+                dict(
+                    case=case,
+                    fit=1,
+                    oracle=1 if outcome else None,
+                    results={"base": item},
+                )
+            )
+        panel = dict(grid=True, groups={"0/door": encoded})
+        df = pd.DataFrame(rows)
+        compare_records(df.iloc[::-1], panel)
+        a, b = encoded
+        a["results"], b["results"] = b["results"], a["results"]
+        with self.assertRaises(AssertionError):
+            compare_records(df, panel)
+
     def test_worker_test_logs_exclude_only_offline_extras(self):
         from experiments.navigation.ledger import check_test_log
 

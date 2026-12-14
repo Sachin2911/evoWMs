@@ -63,6 +63,7 @@ The private Hugging Face dataset stores a complete release under `study/<fingerp
 | `navigation_results.zip` | A single download for offline inspection. Contains all analysis CSVs, the viewer, PDF, LaTeX sources and media. For weights and raw control tapes, download the whole study directory. |
 | `implementation.zip` | Source snapshot of this experiment and the imported FourRooms environment. Use the worker revisions in the manifest to recreate specific historical jobs. |
 | `index.html` | Standalone local viewer with an embedded captioned video. Open directly in a browser and select any planner, strategy or budget. |
+| `trials.html` | Paired trial browser. Keep it beside `index.html` to open the corresponding trials from any comparison row. |
 | `report/` | PDF plus a self-contained LaTeX source ZIP. To typeset it, extract to an empty folder and run `pdflatex -no-shell-escape report.tex` twice. |
 | `media/` | Actual held-out trajectories, paired stills and videos, a captioned overview with embedded chapters, its narration and a JSON chapter index. |
 | `evowms-*/` | Original manifests, commands, tests, versions, frozen weights, selection records with hashes, actions and outcomes. |
@@ -77,6 +78,8 @@ The private Hugging Face dataset stores a complete release under `study/<fingerp
 | `analysis/extended-*`, `analysis/braking-pairs.csv`, `analysis/error-signals.csv` | Retrospective candidate diagnostics and tests of the proposed verification mechanism. |
 | `analysis/runpod.csv`, `analysis/work.csv`, `analysis/confirmation-work.csv` | Worker identities and quotes, task interaction counts, verification breaches, model calls and replay counts. |
 | `analysis/provider.csv` | Recorded charges in USD and shutdown states from the project CLI. |
+
+Select two methods in the paired trial browser to compare them at the same reset. The outcome filter can isolate repairs, regressions and failures. For FourRooms the slider replays the action sequence and poses from the worker record. For PointMaze the map shows the fixed start, goal and marked square. The table compares measured and predicted clearance or peak speed. Detailed continuous trajectories are available for the episodes in the recording gallery. The trial browser needs a recent browser with the built-in `DecompressionStream` API. It works offline.
 
 ### Rebuild from recorded evidence
 
@@ -120,3 +123,5 @@ The audit records exact equality and numerical drift separately. For the origina
 Run `python3 -m experiments.navigation.validate /path/to/download` on the complete study folder or on the extracted portable ZIP. This checks the tables against the episode data, recomputes the paired decomposition of gains, checks split overlap and job totals, compares every viewer entry with its tables, verifies the embedded video chapter times, and decodes every video. The portable ZIP has a SHA256SUMS file. The complete study has a JSON inventory used by the full rebuild.
 
 For a browser check with Playwright Core and Chromium available, set `CHROME_BIN` to a Chromium executable and run `node experiments/navigation/test_viewer.cjs /path/to/index.html`. An optional second argument is an existing directory for screenshots. The script disables network access, exercises all row and chapter selections, checks the narrow layout and verifies that every embedded comparison is reachable.
+
+Run `node experiments/navigation/test_trials.cjs /path/to/trials.html` for the paired browser. It checks all four panels, reset filters, example records, playback, counts and direct links on desktop and narrow screens.

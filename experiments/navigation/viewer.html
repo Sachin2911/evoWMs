@@ -47,6 +47,8 @@ tbody tr{cursor:pointer}
 .detail{display:flex;gap:20px;flex-wrap:wrap;margin-top:17px}
 .detail>section{flex:1;padding:20px 22px}
 .detail>section:first-child{flex:2;min-width:min(100%,440px)}
+.inspect{display:inline-block;color:var(--teal);font-weight:700;margin-top:15px;text-underline-offset:3px}
+.hint{font-size:13px;color:var(--faint)}
 .values{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0 15px}
 .value span{display:block;color:var(--faint);font-size:14px}
 .value b{font-size:24px;letter-spacing:-.4px}
@@ -115,7 +117,7 @@ video{width:100%;display:block;aspect-ratio:4/3;object-fit:contain;background:#1
 const el=id=>document.getElementById(id);
 const val=id=>el(id).value;
 const title=id=>el(id).selectedOptions[0].textContent;
-const {scores,conditions,film}=JSON.parse(el('source').textContent);
+const {scores,conditions,film,trials}=JSON.parse(el('source').textContent);
 if(film){
  const v=el('overview');
  el('film').hidden=false;
@@ -188,6 +190,10 @@ function detail(row){
   const [gain,lo,hi,a,b,size]=values;
   const reference=family==='zero'?'zero checks':'equal-budget random checks';
   d+='<p class="pair"><b>Safe arrivals compared with '+reference+'</b><br>'+points(gain)+' percentage points, with a paired 95% interval of ['+points(lo)+', '+points(hi)+']. The simultaneous band across '+size+' comparisons is ['+points(a)+', '+points(b)+'].</p>';
+ }
+ if(trials){
+  const query=new URLSearchParams({panel:row.panel,setting:grid?row.budget:row.predictor,rule:grid?row.condition:row.rule,method:row.method});
+  d+='<a class="inspect" href="trials.html?'+query+'" target="_blank" rel="noopener">Inspect paired trials →</a> <span class="hint">Keep trials.html in this folder.</span>';
  }
  el('details').innerHTML=d;
 }

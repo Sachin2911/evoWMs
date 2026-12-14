@@ -134,7 +134,7 @@ def build(root, path):
     for r in data:
         assert r["lo"] <= r["hi"] and 0 <= r["safe"] <= r["goal"] <= 1
         assert abs(r["safe"] * r["n"] - round(r["safe"] * r["n"])) < 1e-4
-    content = dict(scores=data, conditions=CONDITIONS)
+    content = dict(scores=data, conditions=CONDITIONS, trials=(path.parent / "trials.html").is_file())
     media = root.parent / "media"
     if (media / "chapters.json").exists():
         chapters = json.loads((media / "chapters.json").read_text())

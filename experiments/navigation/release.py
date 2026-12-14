@@ -33,7 +33,7 @@ def inventory(root):
             raise ValueError(f"bad link {f.name}")
         if f.is_file():
             key = f.relative_to(root).as_posix()
-            if (f.suffix not in SUFFIXES and key != "index.html") or any(
+            if (f.suffix not in SUFFIXES and key not in {"index.html", "trials.html"}) or any(
                 p.startswith(".") for p in f.relative_to(root).parts
             ):
                 raise ValueError(f"unexpected file {key}")

@@ -38,6 +38,16 @@ async function main() {
       await page.locator('tr[data-key="pool-boundary-5"]').click();
       assert.equal(await page.locator('#details .pair').count(), 2);
       assert.ok((await page.locator('#details').textContent()).includes('144 comparisons'));
+      if (await page.locator('.inspect').count()) {
+        const [trial] = await Promise.all([
+          page.waitForEvent('popup'), page.locator('.inspect').click()
+        ]);
+        await trial.waitForSelector('#app:not([hidden])', { timeout: 10000 });
+        assert.deepEqual(await trial.evaluate(() =>
+          ['panel', 'setting', 'rule', 'test'].map(id => document.getElementById(id).value)),
+          ['confirmation', 'gap', 'keep', 'pool-boundary-5']);
+        await trial.close();
+      }
       if (shots) await page.screenshot({ path: path.join(shots, 'paired.png'), fullPage: true });
     }
 
@@ -63,6 +73,16 @@ async function main() {
           }
           if (preservation && row.dataset.key !== 'base' && !document.querySelector('#details .preservation')) {
             throw Error('Missing action comparison');
+          }
+          if (data.trials) {
+            const link = new URL(document.querySelector('#details .inspect').href);
+            const query = link.searchParams;
+            if (!link.pathname.endsWith('/trials.html') || query.get('method') !== row.dataset.key ||
+                query.get('panel') !== selected(keys[0]) ||
+                query.get('setting') !== selected(keys[0] === 'gridPanel' ? 'budget' : 'predictor') ||
+                query.get('rule') !== selected(keys[0] === 'gridPanel' ? 'condition' : 'rule')) {
+              throw Error('Mismatched trial link for '+row.dataset.key);
+            }
           }
           seen.add([...keys.map(selected), row.dataset.key].join('/'));
         }

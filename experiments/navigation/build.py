@@ -25,6 +25,7 @@ from . import (
     replication,
     risk,
     signals,
+    trials,
 )
 from .overview import make as overview
 
@@ -173,6 +174,7 @@ def build(archive, output, tex, skip_media=False):
         )
         shutil.copyfile(archive / "media" / "narration.json", output / "media" / "narration.json")
         overview(output / "media", analysis, tex)
+    trials.build(archive, analysis, output / "trials.html")
     explorer.build(analysis, output / "index.html")
     make_report(archive, output, tex)
     bundle.make(output)

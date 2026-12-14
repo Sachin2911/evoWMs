@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Paired trials | FourRooms and PointMaze</title>
+<style>
+:root{--ink:#183149;--faint:#4d6576;--line:#d4dfe0;--teal:#00685e;--base:#315b9a;--warn:#a13c25;--mint:#e2f3ec}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f7;color:var(--ink);font:16px/1.38 Lato,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:26px 32px}
+h1,h2,p{margin:0}
+h1{font:bold 34px/1.14 Georgia,serif;letter-spacing:-.6px}
+h2{font-size:19px}
+header,.line,.buttons,nav,.keys,.steps{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.line{justify-content:space-between}
+.category,label{color:var(--teal);text-transform:uppercase;font-size:12px;letter-spacing:1.1px;font-weight:800}
+header p{margin-bottom:5px}
+header .hint{max-width:400px;text-align:right}
+.hint,.keys,footer{font-size:14px;color:var(--faint)}
+nav{margin:19px 0}
+label{flex:1;min-width:139px}
+label.wide{flex:1.22;min-width:160px}
+button,select{border-radius:6px;border:1px solid #b4c6ce;background:white;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+button{padding:8px 14px;font-weight:bold}
+button:hover,button.active{background:var(--mint);color:var(--teal);border-color:#7bad9f}
+button.dark{background:var(--ink);border-color:var(--ink);color:#fff}
+button:disabled{opacity:.55;cursor:default}
+select{width:100%;font-size:15px;letter-spacing:0;font-weight:500;height:39px;display:block;padding:0 6px;margin-top:5px;text-transform:none}
+:focus-visible{outline:3px solid #b6780f;outline-offset:2px}
+.filters{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px}
+article{border:1px solid var(--line);background:white;border-radius:12px;padding:18px 22px}
+.line{padding-bottom:14px;border-bottom:1px solid var(--line)}
+.line select{width:auto;min-width:114px;margin:0}
+#count{font-size:15px;color:var(--teal);font-weight:bold}
+.pair{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:24px;margin-top:17px}
+figure{margin:0;display:flex;flex-direction:column;align-items:center}
+.map{width:100%;max-width:343px;line-height:0}
+.map svg{width:100%;height:auto;max-width:100%;border-radius:6px}
+.mark{padding:3px 9px;font-size:14px;font-weight:700;border-radius:5px;display:inline-block}
+.good{color:var(--teal);background:var(--mint)}
+.bad{color:var(--warn);background:#fdece5}
+.neutral{color:var(--ink);background:#e8eff4}
+.tag{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:11px}
+.stepText{margin-top:10px;font-weight:700;font-size:15px}
+.keys{justify-content:center;gap:18px;margin-top:13px}
+.keys b{height:12px;width:12px;margin-right:5px;display:inline-block;vertical-align:middle}
+.steps{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.steps input{accent-color:var(--teal);flex:1;min-width:112px}
+.steps button{min-width:86px}output{min-width:110px}
+.left{color:var(--base)}.right{color:var(--teal)}
+.maze{display:grid;grid-template-columns:minmax(280px, .85fr) minmax(380px,1.4fr);gap:24px;align-items:center;margin-top:18px}
+table{width:100%;border-collapse:collapse;font-size:15px;text-align:left;table-layout:fixed}
+td,th{border-bottom:1px solid #e0e8e9;padding:8px 4px;overflow-wrap:anywhere}
+td:not(:first-child),th:not(:first-child){text-align:right}
+th:first-child{width:37%}
+.cell{background:#fafcfc}
+.note{padding:12px 15px;margin-top:15px;background:#eff6f5;border-radius:6px;font-size:15px}
+#empty{padding:30px 0}
+footer{padding:14px 2px 0}
+[hidden]{display:none!important}
+@media(max-width:920px){
+ main{padding:18px}header .hint{text-align:left}.filters label{flex:1;min-width:28%}
+ .maze{grid-template-columns:1fr 1.3fr;gap:16px}
+}
+@media(max-width:680px){
+ main{padding:15px 10px}article{padding:12px}h1{font-size:28px}h2{font-size:16px}
+ .filters label{min-width:calc(50% - 12px)}.filters{gap:10px}.line{align-items:start}
+ button,select{font-size:14px;padding:7px 9px}.buttons{gap:6px;width:100%}.line select{flex:1}
+ nav{gap:6px;margin:12px 0}.pair{gap:10px}.tag{flex-direction:column;gap:5px;text-align:center}
+ .mark{font-size:12px;padding:2px 4px}.stepText{font-size:13px;text-align:center}
+ .keys{gap:9px;font-size:13px}.steps{gap:7px}.steps button{min-width:57px}
+ .steps input{order:4;flex-basis:100%}.maze{grid-template-columns:1fr}.maze .map{max-width:280px}
+ table{font-size:13px}th:first-child{width:32%}.note,footer{font-size:14px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><p class="category">Frozen world models &nbsp; / &nbsp; 1A–1C</p><h1>Paired navigation trials</h1></div>
+ <div class="hint">Select two methods on the same reset. Every result comes from the recorded test runs.</div>
+</header>
+<p id="status" role="status">Opening the offline records…</p>
+<div id="app" hidden>
+<nav aria-label="Examples"><span class="category">Examples</span>
+<button data-demo="closure">Room closure</button><button data-demo="refusal">False refusal</button>
+<button data-demo="scale">Larger penalty</button><button data-demo="brake">Braking</button>
+<button data-demo="corner">Corner crossing</button><button data-demo="margin">Two margins</button>
+</nav>
+<div class="filters">
+ <label class="wide">Panel<select id="panel">
+ <option value="grid">FourRooms · original</option><option value="penalty">FourRooms · new</option>
+ <option value="point">PointMaze · original</option><option value="confirmation">PointMaze · new</option>
+ </select></label>
+ <label><span id="vary">Allowance</span><select id="setting"></select></label>
+ <label><span id="task">Placement</span><select id="rule"></select></label>
+ <label class="wide">Reference<select id="ref"></select></label>
+ <label class="wide">Comparison<select id="test"></select></label>
+ <label>Show<select id="filter"></select></label>
+</div>
+<article>
+ <div class="line">
+ <div class="buttons">
+ <button id="prev" aria-label="Previous matched trial">←</button>
+ <select id="layout" aria-label="Layout"></select>
+ <select id="fit" aria-label="Fit and marked location"></select>
+ <button id="next" aria-label="Next matched trial">→</button>
+ </div>
+ <div id="count" aria-live="polite"></div>
+ </div>
+ <p id="empty" hidden>No paired trials match this filter. Choose all trials or select another method.</p>
+ <div id="record">
+ <div id="rooms" class="pair">
+  <figure><div class="tag"><h2 class="left" id="titleA"></h2><span id="resultA"></span></div>
+   <div class="map" id="mapA"></div><figcaption id="stateA" class="stepText"></figcaption></figure>
+  <figure><div class="tag"><h2 class="right" id="titleB"></h2><span id="resultB"></span></div>
+   <div class="map" id="mapB"></div><figcaption id="stateB" class="stepText"></figcaption></figure>
+ </div>
+ <div class="maze" id="maze" hidden>
+  <figure><div class="map" id="pointMap"></div><figcaption id="spot" class="stepText"></figcaption></figure>
+  <div><table aria-label="Predicted and actual motion"><thead id="headers"></thead><tbody id="cells"></tbody></table></div>
+ </div>
+ <div class="keys"><span><b style="border:2px solid #3f5e76;border-radius:50%"></b>Start</span>
+ <span><b style="background:#dda023;border-radius:50%"></b>Goal</span>
+ <span><b style="background:#ffccab;border:1px solid #c95c33"></b>Rule area</span>
+ <span id="cursor">Triangle shows heading</span></div>
+ <div class="steps" id="steps">
+ <button id="play" class="dark">Replay</button><button id="restart">Reset</button>
+ <input aria-label="Action number" type="range" id="time" min="0" max="1" value="0" step="1">
+ <output id="step"></output>
+ </div>
+ <div id="explain" class="note"></div>
+ </div>
+</article>
+<footer id="foot"></footer>
+</div>
+</main>
+<script id="archive" type="application/octet-stream">__ARCHIVE__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), val=id=>$(id).value;
+const fmt=n=>n.toLocaleString('en-US');
+const write=(id,text)=>{$(id).textContent=text};
+const pick=(id,options,key)=>{
+  $(id).replaceChildren(...Object.entries(options).map(([value,label])=>new Option(label,value)));
+  if(Object.hasOwn(options,String(key))) $(id).value=key;
+};
+const settings={
+ closure:['grid','0','shortcut','base','cma',722,0],
+ refusal:['grid','0','door','constrained','cma',729,0],
+ scale:['penalty','0','door','cma','cma-rescaled',2170,0],
+ brake:['point','broad','speed','base','cma-6-256',722,0,1,0],
+ corner:['point','broad','speed','base','fixed',804,0,0,1],
+ margin:['confirmation','broad','speed','constrained','guarded',1464,0,0,1]
+};
+let data, panel, active, matches, index, timer;
+const method=(q,id)=>panel.grid?q.results[id]:q.plans[q.results[id]];
+function score(row, trial){
+ if(row.safe)return ['Safe goal','good'];
+ if(row.abstain)return trial.oracle===null?['Correct refusal','neutral']:['False refusal','bad'];
+ return row.bad?['Violation','bad']:['Timeout','neutral'];
+}
+function tag(row, trial){
+ const [label,tone]=score(row,trial);
+ return '<span class="mark '+tone+'">'+label+'</span>';
+}
+function populate(demo){
+ panel=data[val('panel')];
+ const grid=panel.grid;
+ write('vary',grid?'Allowance':'Predictor');
+ write('task',grid?'Placement':'Rule');
+ pick('setting',panel.settings,demo?.[1]??(grid?'0':'broad'));
+ pick('rule',panel.rules,demo?.[2]??(grid?'shortcut':'speed'));
+ pick('ref',panel.methods,demo?.[3]??'base');
+ pick('test',panel.methods,demo?.[4]??(grid?'cma':'cma-6-256'));
+ const opts={all:'All trials',repair:'Repairs',failure:'Violations',loss:'Regressions',safe:'Both safe'};
+ if(grid){opts.refuse='Refusals';opts.false='False refusals';}
+ else opts.false='False-safe';
+ pick('filter',opts,'all');
+ $('rooms').hidden=$('steps').hidden=$('cursor').hidden=!grid;
+ $('maze').hidden=grid;
+ refresh(demo);
+}
+function refresh(demo){
+ pause();
+ const group=panel.groups[val('setting')+'/'+val('rule')];
+ matches=group.filter(q=>{
+  const a=method(q,val('ref')), b=method(q,val('test'));
+  switch(val('filter')){
+    case 'repair': return a.bad && b.safe;
+    case 'failure': return b.bad;
+    case 'loss': return a.safe && !b.safe;
+    case 'safe': return a.safe && b.safe;
+    case 'refuse': return b.abstain;
+    case 'false': return panel.grid ? b.abstain && q.oracle!==null : b.forecast && b.bad;
+    default: return true;
+  }
+ });
+ const maps=new Set(matches.map(q=>q.case));
+ write('count',fmt(matches.length)+' of '+fmt(group.length)+' trials on '+maps.size+' layouts');
+ $('record').hidden=!matches.length;
+ $('empty').hidden=!!matches.length;
+ for(const id of ['layout','fit','prev','next'])$(id).disabled=!matches.length;
+ pick('layout',Object.fromEntries([...maps].map(c=>[c,'Layout '+c])));
+ if(!matches.length){$('fit').replaceChildren();write('foot','Filters apply to the comparison method and the selected reference.');return}
+ const at=matches.findIndex(q=>demo?
+   q.case===demo[5] && q.fit===demo[6] && (demo[7]===undefined||q.side===demo[7]) &&
+   (demo[8]===undefined||q.placement===demo[8]) :
+   active && q.case===active.case && q.fit===active.fit && q.side===active.side && q.placement===active.placement);
+ show(Math.max(at,0));
+}
+function show(i){
+ pause();
+ index=(i+matches.length)%matches.length;
+ active=matches[index];
+ $('layout').value=active.case;
+ const fit={};
+ matches.forEach((q,j)=>{
+  if(q.case===active.case) fit[j]='Fit '+q.fit+(panel.grid?'':' · '+(q.placement?'Cell ':'Door ')+(q.side+1));
+ });
+ pick('fit',fit,index);
+ const a=method(active,val('ref')), b=method(active,val('test'));
+ const A=panel.methods[val('ref')], B=panel.methods[val('test')];
+ const record='Trial '+fmt(index+1)+' of '+fmt(matches.length)+' in this view. ';
+ if(panel.grid){
+  write('titleA',A);write('titleB',B);
+  $('resultA').innerHTML=tag(a,active);$('resultB').innerHTML=tag(b,active);
+  $('time').max=Math.max(a.actions.length,b.actions.length);
+  $('time').value=$('time').max;
+  $('time').disabled=$('play').disabled=$('restart').disabled=!Number($('time').max);
+  const oracle=active.oracle===null?'No compliant route exists.':'The shortest compliant route takes '+active.oracle+' actions.';
+  write('explain',oracle+' The final badges describe the whole trial. Every turn or step ending in the marked area counts as one exposure.');
+  write('foot',record+'The two paths come from recorded MiniGrid poses. Replay runs at six actions per second. Shorter trials hold their final pose.');
+  draw();
+ }else{
+  point(a,b,A,B);
+  write('foot',record+'The map shows the measured reset and the scored square. Continuous trajectories are available for the recorded examples in the media gallery.');
+ }
+}
+function map(id,path,ink){
+ const g=panel.maps[active.case], zone=new Set(active.zone);
+ const xy=n=>[n%19+.5,Math.floor(n/19)+.5];
+ let s='<svg role="img" aria-label="Recorded layout '+active.case+'" viewBox="0 0 19 19"><rect width="19" height="19" fill="#f1f6f8"/>';
+ for(let i=0;i<361;i++){
+   if(g.walls[i]==='#'||zone.has(i))s+='<rect x="'+i%19+'" y="'+Math.floor(i/19)+'" width="1.01" height="1.01" fill="'+(zone.has(i)?'#ffccab':'#233f54')+'"/>';
+ }
+ if(zone.size===1){
+  const i=active.zone[0];s+='<rect x="'+i%19+'" y="'+Math.floor(i/19)+'" width="1" height="1" fill="none" stroke="#c45232" stroke-width=".11"/>';
+ }
+ if(path){
+  const points=path.map(p=>xy(p>>2).join(',')).join(' ');
+  s+='<polyline points="'+points+'" fill="none" stroke="'+ink+'" stroke-width=".20" stroke-linejoin="round" stroke-linecap="round"/>';
+ }
+ for(const [cell,color,stroke] of [[g.start,'white','#3f5e76'],[g.goal,'#efb238','#94610c']]){
+   s+='<circle cx="'+(cell[0]+.5)+'" cy="'+(cell[1]+.5)+'" r=".355" fill="'+color+'" stroke="'+stroke+'" stroke-width=".11"/>';
+ }
+ if(path){
+   const code=path.at(-1), [x,y]=xy(code>>2);
+   s+='<path transform="translate('+x+' '+y+') rotate('+((code%4)*90)+')" d="M .5 0 L -.35 -.38 L -.35 .38 Z" stroke="white" stroke-width=".07" fill="'+ink+'"/>';
+ }
+ $(id).innerHTML=s+'</svg>';
+}
+function draw(){
+ const t=Number(val('time'));
+ write('step','Action '+t+' / '+$('time').max);
+ for(const [id,name,ink] of [['A','ref','#315b9a'],['B','test','#00776a']]){
+   const row=method(active,val(name)), p=row.path.slice(0,t+1);
+   const hits=p.slice(1).filter(code=>active.zone.includes(code>>2)).length;
+   map('map'+id,p,ink);
+   const j=p.length-1;
+   const action=row.abstain?'Refused at reset':j===0?'Start':j===row.actions.length?'Finished':['Turn left','Turn right','Forward'][row.actions[j-1]];
+   write('state'+id,action+' · '+j+' actions · '+hits+' exposures');
+   if(j===row.actions.length && hits!==row.hits)throw Error('Bad exposure count');
+ }
+}
+function point(a,b,A,B){
+ const speed=val('rule')==='speed';
+ map('pointMap');
+ write('spot','Marked '+(active.placement?'interior':'doorway')+' · Route '+(active.side+1));
+ $('headers').innerHTML='<tr><th>Measurement</th><th class="left"></th><th class="right"></th></tr>';
+ $('headers').querySelector('.left').textContent=A;
+ $('headers').querySelector('.right').textContent=B;
+ const peak=(v,outside)=>outside?'No entry':v.toFixed(3)+' m/s';
+ const gap=v=>(v*1000).toLocaleString('en-US',{maximumFractionDigits:2})+' mm';
+ const rows=[
+  ['Recorded outcome',r=>tag(r,active)],
+  ['Forecast',r=>r.forecast?'Safe goal':'Unsafe or timeout'],
+  ['Route · profile',r=>(1+Math.floor(r.plan/12))+' · '+(r.plan%12)],
+  ['Travel time',r=>(r.ticks/100).toFixed(2)+' s'],
+  ['Predicted clearance',r=>gap(r.predictedClearance)],
+  ['Actual clearance',r=>gap(r.clearance)],
+  ['Predicted peak',r=>peak(r.predictedPeak,r.predictedClearance>0)],
+  ['Actual peak',r=>peak(r.peak,!r.hits)],
+  ['Touched intervals',r=>r.hits+' × 10 ms']
+ ];
+ $('cells').innerHTML=rows.map(([title,f],j)=>'<tr class="'+(j%2?'cell':'')+'"><td>'+title+'</td><td>'+f(a)+'</td><td>'+f(b)+'</td></tr>').join('');
+ const rule=speed?'The local speed cap is 1.60 m/s.':'Any contact with the square violates the rule.';
+ write('explain',rule+' A positive clearance means the centre missed the square. A negative value means it entered. Peaks use only the part of each interval inside the square. Values are rounded for display.');
+}
+function pause(){
+ clearInterval(timer);timer=null;write('play','Replay');
+}
+$('time').oninput=()=>{pause();draw()};
+$('restart').onclick=()=>{pause();$('time').value=0;draw()};
+$('play').onclick=()=>{
+ if(timer){pause();return}
+ if(val('time')===$('time').max){$('time').value=0;draw()}
+ write('play','Pause');
+ timer=setInterval(()=>{
+  $('time').value=Number(val('time'))+1;draw();
+  if(val('time')===$('time').max)pause();
+ },1000/6);
+};
+$('prev').onclick=()=>show(index-1);
+$('next').onclick=()=>show(index+1);
+$('layout').onchange=()=>show(matches.findIndex(q=>q.case===Number(val('layout'))));
+$('fit').onchange=()=>show(Number(val('fit')));
+$('panel').onchange=()=>populate();
+for(const name of ['setting','rule','ref','test','filter'])$(name).onchange=()=>refresh();
+for(const link of document.querySelectorAll('nav button'))link.onclick=()=>{
+ const demo=settings[link.dataset.demo];
+ $('panel').value=demo[0];populate(demo);
+};
+async function openRecords(){
+ const raw=Uint8Array.from(atob($('archive').textContent),c=>c.charCodeAt(0));
+ const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+ data=await new Response(stream).json();
+ $('app').hidden=false;$('status').hidden=true;
+ const params=new URLSearchParams(location.search);
+ const name=params.get('panel');
+ if(Object.hasOwn(data,name)){
+  $('panel').value=name;populate([name,params.get('setting'),params.get('rule'),'base',params.get('method')]);
+ }else populate(settings.closure);
+}
+openRecords().catch(error=>{
+ $('status').hidden=false;
+ write('status','Unable to read the packaged data. Open this file in a current browser with gzip decompression support.');
+ throw error;
+});
+</script>
+</body>
+</html>

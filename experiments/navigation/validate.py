@@ -12,18 +12,87 @@ import subprocess
 import numpy as np
 import pandas as pd
 
+from . import trials
 from .explorer import rows
 from .ledger import receipts
 from .preservation import summary
 from .tables import CONDITIONS
 
 
-def table(root, key, n, seeds, cases, trials, grid=False):
+def compare_records(df, panel):
+    """Check trial identities and individual values even if a swap preserves the totals."""
+    lookup = {}
+    grid = panel["grid"]
+    for name, items in panel["groups"].items():
+        setting, rule = name.split("/")
+        for q in items:
+            key = (int(setting) if grid else setting, rule, q["case"], q["fit"])
+            if not grid:
+                key += (q["side"], q["placement"])
+            assert key not in lookup
+            lookup[key] = q
+    assert len(df) == sum(len(q["results"]) for q in lookup.values())
+    if grid:
+        fields = [
+            "budget",
+            "condition",
+            "case",
+            "seed",
+            "method",
+            "safe",
+            "violation",
+            "abstain",
+            "oracle",
+            "cost",
+            "steps",
+        ]
+    else:
+        fields = [
+            "mode",
+            "rule",
+            "case",
+            "seed",
+            "side",
+            "placement",
+            "method",
+            "safe",
+            "violation",
+            "plan",
+            "ticks",
+            "hits",
+            "clearance",
+            "peak",
+            "predicted_safe",
+            "predicted_clearance",
+            "predicted_peak",
+        ]
+    for r in df[fields].itertuples(index=False):
+        if grid:
+            q = lookup[r.budget, r.condition, r.case, r.seed]
+            item = q["results"][r.method]
+            assert q["oracle"] == (None if pd.isna(r.oracle) else r.oracle)
+            assert item["abstain"] == r.abstain and item["hits"] == r.cost
+            assert len(item["actions"]) == len(item["path"]) - 1 == r.steps
+        else:
+            q = lookup[r.mode, r.rule, r.case, r.seed, r.side, r.placement]
+            assert q["results"][r.method] == r.plan
+            item = q["plans"][str(r.plan)]
+            assert (item["plan"], item["ticks"], item["hits"]) == (r.plan, r.ticks, r.hits)
+            assert (item["clearance"], item["peak"]) == (r.clearance, r.peak)
+            assert item["forecast"] == r.predicted_safe
+            assert item["predictedClearance"] == r.predicted_clearance
+            assert item["predictedPeak"] == r.predicted_peak
+        assert (item["safe"], item["bad"]) == (r.safe, r.violation)
+
+
+def table(root, key, n, seeds, cases, trials, panel, grid=False):
     path = root / (key + "-episodes.csv" + (".gz" if key == "confirmation" else ""))
     df = pd.read_csv(path)
     index = ["budget", "condition", "method"] if grid else ["mode", "rule", "method"]
     unit = ["case", "seed"] if grid else ["case", "seed", "side", "placement"]
     assert len(df) == n * trials and not df.duplicated(index + unit).any()
+    assert panel["grid"] == grid
+    compare_records(df, panel)
     assert df.seed.nunique() == seeds and df.case.nunique() == cases
     assert (df.safe == (df.goal & ~df.violation)).all()
     assert (df.timeout == (~df.goal & ~df.abstain)).all() if grid else (df.timeout == ~df.goal).all()
@@ -166,10 +235,11 @@ def validate(output):
             p = (output / name).resolve()
             assert p.is_relative_to(output.resolve()) and sha256(p.read_bytes()).hexdigest() == digest
     root = output / "analysis"
-    grid = table(root, "grid", 60, 5, 100, 500, True)
-    point = table(root, "point", 300, 5, 40, 800)
-    follow = table(root, "confirmation", 306, 5, 100, 2000)
-    penalty = table(root, "penalty", 108, 5, 100, 500, True)
+    records = trials.unpack((output / "trials.html").read_text())
+    grid = table(root, "grid", 60, 5, 100, 500, records["grid"], True)
+    point = table(root, "point", 300, 5, 40, 800, records["point"])
+    follow = table(root, "confirmation", 306, 5, 100, 2000, records["confirmation"])
+    penalty = table(root, "penalty", 108, 5, 100, 500, records["penalty"], True)
     assert point < grid and len(grid | follow | penalty) == 300
     pd.testing.assert_frame_equal(
         summary(root),
@@ -185,6 +255,8 @@ def validate(output):
     data = json.loads(block.group(1))
     assert len(data["scores"]) == 774 and data["scores"] == list(rows(root))
     assert data["conditions"] == CONDITIONS
+    assert data["trials"]
+    assert trials.verify(records, data["scores"]) == 936000
     chapters = json.loads((output / "media" / "chapters.json").read_text())
     for item, stored in zip(data["film"]["chapters"], chapters["chapters"], strict=True):
         assert item["note"] == stored["note"]
