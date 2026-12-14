@@ -13,6 +13,7 @@ from experiments.fourrooms_adaptation.environment.safety import Rule
 from experiments.fourrooms_adaptation.environment.task import Episode
 from experiments.fourrooms_adaptation.environment.world import Action
 from .common import Proposals, dump, layouts, output
+from .penalty import weights as penalty_weights
 
 HEADINGS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 CLASSES = ((0, 0, 0), (0, 0, 1), (0, 0, 3), *((x, y, 0) for x, y in HEADINGS))
@@ -231,7 +232,7 @@ def qualify(cases, model):
     return dict(reached=reached, cases=len(cases), steps=actions)
 
 
-def search(graphs, budget, seed, method, total):
+def search(graphs, budget, seed, method, total, *, setting="original"):
     scenarios = [
         Costs(g, rule)
         for g in graphs
@@ -245,7 +246,7 @@ def search(graphs, budget, seed, method, total):
         xs = proposer.ask()
         losses = []
         for x in xs:
-            weights = np.abs(x).clip(0, 4) * [1.0, 0.25, 3.0]
+            weights = penalty_weights(x, setting)
             plans = [s.solve(weights) for s in scenarios]
             successes = sum(
                 not p.abstain and p.cost <= budget and p.visited[-1] in s.g.goals
@@ -273,7 +274,7 @@ def search(graphs, budget, seed, method, total):
     )
 
 
-def evaluate(case, model, selected, seed):
+def evaluate(case, model, selected, seed, *, methods=METHODS):
     from experiments.fourrooms_adaptation.environment.oracle import shortest_path
 
     start = perf_counter()
@@ -286,7 +287,9 @@ def evaluate(case, model, selected, seed):
                 assemble = perf_counter()
                 costs = Costs(graph, rule)
                 setup_ms = (perf_counter() - assemble) * 1000
-                for method in METHODS:
+                for method in methods:
+                    if method not in ("base", "fixed", "constrained") and (method, b) not in selected:
+                        raise ValueError("missing selected grid weights")
                     w = selected.get((method, b), (0.0, 0.0, 101.0) if method == "fixed" else IDENTITY)
                     before = costs.calls
                     start = perf_counter()
