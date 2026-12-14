@@ -207,6 +207,40 @@ def followup(root, out):
     )
 
 
+def paired_search(root, out):
+    """Distinguish equal rates from equal decisions in the matched search comparison."""
+    rows = []
+    for panel, maps in [("point", 40), ("confirmation", 100)]:
+        data = pd.read_csv(root / (panel + "-search-overlap.csv"))
+        chosen = data[(data.dimensions == 6) & (data.proposals == 256)].set_index(["rule", "mode"])
+        for rule, task in RULE.items():
+            if rows:
+                rows.append("line")
+            for j, (mode, name) in enumerate([("broad", "Broad"), ("gap", "Gap"), ("sim", "Simulator")]):
+                r = chosen.loc[rule, mode]
+                assert r.trials == 20 * maps
+                rows.append(
+                    [
+                        maps if not j else "",
+                        task if not j else "",
+                        name,
+                        int(r.both_breached),
+                        int(r.cma_only_safe),
+                        int(r.random_only_safe),
+                        int(r.discordant_layouts),
+                        ci(r, digits=2),
+                    ]
+                )
+    (out / "search-overlap.tex").write_text(
+        table(
+            ["Maps", "Rule", "Model", "Both fail", "CMA", "Rand.", "Diff.", "Gain [95\\%]"],
+            rows,
+            "footnotesize",
+            1.16,
+        )
+    )
+
+
 def margins(root, out):
     data = pd.read_csv(root / "margin-ablation.csv").set_index(["mode", "method"])
     pairs = pd.read_csv(root / "margin-paired.csv").set_index(["mode", "method", "comparator"])
@@ -451,6 +485,8 @@ def make(root, out):
     if (root / "confirmation-bounds.csv").is_file():
         chapters += verification(root)
         followup(root, out)
+    if (root / "confirmation-search-overlap.csv").is_file():
+        paired_search(root, out)
     if (root / "margin-ablation.csv").is_file():
         margins(root, out)
     if (root / "penalty-summary.csv").is_file():

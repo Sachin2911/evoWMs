@@ -10,6 +10,37 @@ except ImportError:
 
 @unittest.skipIf(pd is None, "reporting extras unavailable")
 class EvidenceTests(unittest.TestCase):
+    def test_search_tie_can_hide_disagreements_on_one_layout(self):
+        from experiments.navigation.comparisons import search_overlap
+
+        rows = []
+        for case in [1, 2]:
+            for seed in [0, 1]:
+                for i, method in enumerate(("cma-6-64", "random-6-64")):
+                    safe = seed == i if case == 1 else seed == 0
+                    rows.append(
+                        dict(
+                            mode="broad",
+                            rule="speed",
+                            seed=seed,
+                            case=case,
+                            side=0,
+                            placement=1,
+                            method=method,
+                            goal=True,
+                            plan=i if case == 1 else 2,
+                            safe=safe,
+                            violation=not safe,
+                        )
+                    )
+        df = pd.DataFrame(rows).sample(frac=1, random_state=7)
+        row = search_overlap(df, repeats=100).iloc[0]
+        self.assertEqual((row.cma_only_safe, row.random_only_safe, row.safe), (1, 1, 0))
+        self.assertEqual((row.both_breached, row.both_safe, row.same_plan), (1, 1, 2))
+        self.assertEqual((row.trials, row.discordant_layouts), (4, 1))
+        with self.assertRaises(AssertionError):
+            search_overlap(df.iloc[1:], repeats=100)
+
     def test_viewer_detects_swapped_trials_with_unchanged_totals(self):
         from experiments.navigation.validate import compare_records
 

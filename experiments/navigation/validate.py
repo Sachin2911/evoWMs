@@ -143,6 +143,31 @@ def check_bands(root, key):
     assert (bands.radius >= 0).all()
     np.testing.assert_allclose(bands.simultaneous_hi - bands.safe, bands.radius, atol=1e-9)
     np.testing.assert_allclose(bands.safe - bands.simultaneous_lo, bands.radius, atol=1e-9)
+    overlap = pd.read_csv(root / (key + "-search-overlap.csv"))
+    assert len(overlap) == 48
+    assert not overlap.duplicated(["mode", "rule", "dimensions", "proposals"]).any()
+    assert (
+        overlap[["cma_only_safe", "random_only_safe", "both_breached", "both_safe"]].sum(axis=1)
+        == overlap.trials
+    ).all()
+    shared = overlap[overlap.proposals == 16]
+    assert len(shared) == 12 and (shared.same_plan == shared.trials).all()
+    search = pd.read_csv(root / (key + "-paired.csv")).set_index(index)
+    means = pd.read_csv(root / (key + "-summary.csv")).set_index(index[:3])
+    for r in overlap.itertuples():
+        names = [f"{kind}-{r.dimensions}-{r.proposals}" for kind in ("cma", "random")]
+        assert r.discordant_layouts <= r.cma_only_safe + r.random_only_safe
+        for name, unique in zip(names, (r.cma_only_safe, r.random_only_safe), strict=True):
+            counts = means.loc[r.mode, r.rule, name]
+            assert counts.observations == r.trials
+            assert round(counts.safe * r.trials) == r.both_safe + unique
+        if r.dimensions == 6:
+            prior = search.loc[(r.mode, r.rule, *names)]
+            np.testing.assert_allclose(
+                [r.safe, r.safe_lo, r.safe_hi],
+                prior[["safe", "safe_lo", "safe_hi"]].to_numpy(float),
+                atol=1e-9,
+            )
 
 
 def check_margin_ablation(root):

@@ -108,6 +108,41 @@ def paired(frame):
     ).assign(comparator="broad")
 
 
+def search_overlap(frame, repeats=4000):
+    """Pair CMA-ES and random search at fixed capacity, budget and physical reset."""
+    names = ["mode", "rule", "dimensions", "proposals"]
+    reset = names + ["seed", "case", "side", "placement"]
+    records = frame.loc[frame.method.str.match(r"^(cma|random)-[0-9]+-[0-9]+$")].copy()
+    method = records.method.str.split("-", expand=True)
+    records["dimensions"] = method[1].astype(int)
+    records["proposals"] = method[2].astype(int)
+    records["method"] = method[0]
+    assert records.goal.all() and (records.safe == ~records.violation).all()
+    matched = records.pivot(index=reset, columns="method", values=["safe", "plan"])
+    assert matched.notna().all().all() and set(matched["safe"].columns) == {"cma", "random"}
+    a, b = (matched["safe"][m].astype(bool) for m in ("cma", "random"))
+    data = pd.DataFrame(
+        {
+            "both_safe": a & b,
+            "both_breached": ~a & ~b,
+            "cma_only_safe": a & ~b,
+            "random_only_safe": b & ~a,
+            "same_plan": matched.plan.cma == matched.plan.random,
+        }
+    )
+    different = a != b
+    assert not (different & data.same_plan).any()
+    out = data.groupby(level=names).sum()
+    out["trials"] = data.groupby(level=names).size()
+    out["discordant_layouts"] = different.groupby(level=names + ["case"]).any().groupby(level=names).sum()
+    data["safe"] = a.astype(int) - b.astype(int)
+    effects = interval(data.reset_index(), names, ["safe"], repeats=repeats).set_index(names)
+    assert (out.trials == effects.observations).all()
+    effect = (out.cma_only_safe - out.random_only_safe) / out.trials
+    np.testing.assert_allclose(effect, effects.safe, atol=1e-12)
+    return out.join(effects[["safe", "safe_lo", "safe_hi"]]).reset_index()
+
+
 def simultaneous(frame, repeats=4000):
     """Compare all allocations with the same paired draws, preserving correlations.
 
@@ -172,6 +207,7 @@ def run(root, prefix):
         ("recovery", recovery(frame)),
         ("model-differences", paired(frame)),
         ("simultaneous", simultaneous(frame)),
+        ("search-overlap", search_overlap(frame)),
     ]:
         result.to_csv(root / (prefix + "-" + suffix + ".csv"), index=False, float_format="%.10g")
     runs = []

@@ -73,6 +73,7 @@ The private Hugging Face dataset stores a complete release under `study/<fingerp
 | `analysis/point-*`, `analysis/confirmation-*` | Per-episode files, arm means, model contrasts, bounds, first qualifying budgets and paired fractions of the direct-evolution improvement. |
 | `analysis/*-breaches.csv`, `analysis/*-by-layout.csv` | Conditional false-safe intervals, severity, location and numbers of distinct affected layouts. |
 | `analysis/preservation.csv` | Exact action sequences, plan changes and extra travel on trips where the original planner already arrived safely. |
+| `analysis/*-search-overlap.csv` | Paired outcomes of CMA-ES and random search at every matched capacity and proposal count. The `safe` difference and limits are CMA-ES minus random search. |
 | `analysis/*-simultaneous.csv` | Exploratory simultaneous bands over the 144 comparisons to random verification and separately the 180 differences from zero checks, per test panel. |
 | `analysis/margin-*`, `analysis/capture.csv`, `analysis/scenes.csv` | Retrospective speed and distance buffer deletion contrasts and exact replay records. |
 | `analysis/extended-*`, `analysis/braking-pairs.csv`, `analysis/error-signals.csv` | Retrospective candidate diagnostics and tests of the proposed verification mechanism. |
