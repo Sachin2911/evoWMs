@@ -6,5 +6,11 @@ papers/
 __pycache__/
 results/
 
+# Numerical chapters and generated navigation outputs are in the private study archive.
+/experiments/navigation/sections/
+/output/pdf/navigation/
+/output/pdf/navigation_source.zip
+/output/pdf/navigation_results.zip
+
 # Built Apptainer images (several GB each); rebuild from the .def file.
 *.sif

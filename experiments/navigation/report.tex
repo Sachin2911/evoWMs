@@ -1,0 +1,56 @@
+% Compile with pdfLaTeX twice from the generated report directory.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newpxtext,amsmath,newpxmath}
+\usepackage[scaled=.97]{sourcesanspro}
+\usepackage{microtype,graphicx}
+\usepackage[margin=22mm,top=23mm,bottom=24mm,headheight=22pt,headsep=14pt,footskip=28pt]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{array,booktabs,tabularx,ragged2e,fancyhdr,hyperref,bookmark}
+\definecolor{Ink}{HTML}{182D40}
+\definecolor{Teal}{HTML}{006E68}
+\definecolor{Pale}{HTML}{E8F4F0}
+\definecolor{Blue}{HTML}{284F79}
+\definecolor{Rust}{HTML}{A54827}
+\definecolor{Slate}{HTML}{506576}
+\definecolor{Rule}{HTML}{CBD6D9}
+\hypersetup{colorlinks=true,urlcolor=Teal,linkcolor=Teal,pdfdisplaydoctitle=true,
+ pdftitle={Evolving safety adapters in FourRooms and PointMaze}}
+\pagestyle{fancy}\fancyhf{}
+\newcommand{\running}{Navigation experiments}
+\fancyhead[L]{\sffamily\bfseries\small\color{Teal}\textls[70]{FROZEN WORLD MODELS}}
+\fancyhead[R]{\sffamily\small\color{Slate}\running}
+\fancyfoot[L]{\sffamily\small\color{Slate}FourRooms and PointMaze\quad / \quad Experiments 1A, 1B and 1C}
+\fancyfoot[R]{\sffamily\bfseries\color{Teal}\thepage}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{Rule}\leaders\hrule height .5pt\hfill}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{1.4em}
+\linespread{1.035}\raggedbottom
+\newcommand{\chapterpage}[3]{\clearpage\renewcommand{\running}{#1}\phantomsection\label{page:#3}\pdfbookmark[1]{#2}{#3}%
+ {\sffamily\bfseries\small\color{Teal}\textls[60]{\MakeUppercase{#1}}}\par
+ {\sffamily\bfseries\fontsize{23}{25}\selectfont\color{Ink}#2\par}}
+\newcommand{\subhead}[1]{\par\addvspace{8pt}{\sffamily\bfseries\large\color{Teal}#1\par}\nopagebreak\vspace{-3pt}}
+\newcommand{\note}[1]{\par{\small\sffamily\color{Slate}#1\par}}
+\newcommand{\boxnote}[2]{\par\addvspace{5pt}\begingroup\setlength{\fboxsep}{9pt}%
+ \colorbox{Pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+ {\sffamily\bfseries\color{Teal}#1}\enspace #2}}\par\endgroup}
+\newcommand{\chart}[1]{\par\noindent\includegraphics[width=\linewidth]{#1}\par}
+\newcommand{\tableformat}{\par\small\sffamily\renewcommand{\arraystretch}{1.14}%
+ \setlength{\tabcolsep}{4pt}\arrayrulecolor{Rule}}
+\begin{document}
+\color{Ink}
+\pdfbookmark[0]{Navigation experiments}{start}
+{\sffamily\bfseries\fontsize{30}{33}\selectfont
+Evolving safety adapters in\\FourRooms and PointMaze\par}
+\input{findings}
+\input{protocol}
+\input{grid}
+\input{point-design}
+\input{maze}
+\input{verification-design}
+\input{verification}
+\input{appendix}
+\input{extra-tables}
+\input{technical}
+\end{document}

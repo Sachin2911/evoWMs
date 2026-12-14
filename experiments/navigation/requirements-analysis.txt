@@ -1,0 +1,6 @@
+# Result inspection and reporting on Python 3.14. No simulator dependencies.
+numpy==2.4.6
+pandas==3.0.5
+matplotlib==3.10.9
+imageio-ffmpeg==0.6.0
+pillow==12.2.0

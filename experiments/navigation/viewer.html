@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data:; img-src data:">
+<title>FourRooms and PointMaze | Results explorer</title>
+<style>
+:root{--ink:#172f45;--faint:#526577;--teal:#00685f;--line:#d4dfe0;--paper:#f6f8f8;--warn:#954321}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:16px/1.42 Lato,"Segoe UI",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1200px;margin:auto;padding:30px 32px}
+header{display:flex;align-items:center;gap:20px;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}h1{font: bold 35px/1.14 Georgia,serif;letter-spacing:-.7px}h2{font-size:21px;letter-spacing:-.2px}h3{font-size:17px}
+.title, label{font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--teal)}
+.title{margin-bottom:5px}button,select{font:inherit;color:inherit}
+nav{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px;background:white}
+button{cursor:pointer;border:0;padding:9px 18px;font-weight:700;background:white;border-radius:6px}
+button.active{background:var(--ink);color:#fff}
+select{width:100%;height:39px;margin-top:4px;font-size:15px;background:#fff;cursor:pointer;text-transform:none;font-weight:500;color:var(--ink);letter-spacing:0;padding:0 7px;border-radius:6px;border:1px solid #b1c4c8}
+:focus-visible{outline:3px solid #a56e08;outline-offset:2px}
+.filters{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:24px}
+label{flex:1;min-width:148px}label[hidden],section[hidden]{display:none}
+section{border-radius:12px;border:1px solid var(--line);background:white;overflow:hidden}
+.heading{padding:20px 24px 12px}
+#zoom{font-size:14px;color:var(--teal);border:1px solid var(--line);float:right;padding:7px 12px;margin:0 0 10px 14px}
+#zoom[aria-pressed=true]{background:#e3f3ee}
+.pair{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.pair b{font-size:14px;color:var(--ink)}
+@media(max-width:700px){#zoom{float:none;margin:0 0 8px}}
+p,.notes,footer{font-size:15px;color:var(--faint)}
+p{margin-top:4px}
+.scroll{overflow:auto;padding:0 24px 15px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}
+td,th{padding:10px 10px;border-bottom:1px solid #e1e8e9}
+th{font-size:13px;color:var(--faint);font-weight:700}td:first-child,th:first-child{text-align:left;padding-left:8px}
+td:first-child{font-weight:700}
+tbody tr:hover{background:#f1f6f6}
+tbody tr.selected{background:#e3f3ee;color:#07473f}
+tbody tr{cursor:pointer}
+.bar{min-width:155px;width:25%;position:relative}
+.track{height:4px;background:#d6e0e3;position:relative;border-radius:4px}
+.dot{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border:2px solid white;border-radius:50%;background:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+.interval{position:absolute;top:-1px;height:6px;border-radius:3px;background:#477b95}
+.axis{width:100%;display:flex;justify-content:space-between;font-weight:500}
+.ok{color:var(--teal)}.bad{color:var(--warn)}
+.notes{padding:0 24px 18px;font-size:14px}
+.detail{display:flex;gap:20px;flex-wrap:wrap;margin-top:17px}
+.detail>section{flex:1;padding:20px 22px}
+.detail>section:first-child{flex:2;min-width:min(100%,440px)}
+.values{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0 15px}
+.value span{display:block;color:var(--faint);font-size:14px}
+.value b{font-size:24px;letter-spacing:-.4px}
+footer{margin-top:16px;font-size:13px}
+#film{margin-top:17px;padding:20px 22px}
+.cinema{margin-top:15px;display:grid;grid-template-columns:1.7fr minmax(305px,1fr);gap:22px}
+video{width:100%;display:block;aspect-ratio:4/3;object-fit:contain;background:#152d46;border-radius:7px}
+#caption{font-size:15px;margin:12px 0}
+#chapters button{display:block;text-align:left;font-size:15px;width:100%;font-weight:600;padding:9px 10px}
+#chapters button[aria-current=true]{background:#e3f3ee;color:var(--teal)}
+#chapters button:hover{box-shadow:inset 0 0 0 1px #007474}
+#chapters span{font-size:13px;margin-right:12px;color:var(--faint)}
+@media (max-width:860px){.cinema{display:block}#film{padding:15px}}
+@media(max-width:700px){main{padding:18px 12px}h1{font-size:28px}.filters{gap:10px}label{min-width:calc(50% - 12px)}.detail{display:block}.detail>section{margin:12px 0 0;padding:15px}.value b{font-size:19px}.values{gap:6px}.heading{padding:14px}.scroll{padding:0 8px 12px}.notes{padding:0 14px 12px}.bar{min-width:120px}td,th{padding:9px 8px}nav{width:100%}button{flex:1}td:first-child{position:sticky;left:0;background:#f6f9f9;z-index:2}.selected td:first-child{background:#e3f3ee}}
+@media(max-width:700px){
+ .scroll{overflow:visible;padding:0 12px 12px}table,tbody{display:block}
+ thead{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+ tbody tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;margin-top:6px;padding:10px 14px}
+ td,td:first-child{position:static;text-align:left;padding:0;border:0;font-size:14px}
+ td:first-child,.selected td:first-child{grid-column:1/-1;font-size:16px;margin-bottom:5px;background:transparent}
+ td:nth-child(3){display:none}
+ td:not(:first-child)::before{content:attr(data-title) ' ';font-size:12px;color:var(--faint)}
+ td:nth-child(5)::before,td:nth-child(6)::before{font-size:12px}
+ .value span{font-size:12px} .value b{font-size:18px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="title">Frozen world models &nbsp; / &nbsp; Experiments 1A–1C</div><h1>Safe navigation results</h1></div>
+<nav aria-label="Environment"><button id="grid">FourRooms</button><button id="point" class="active">PointMaze</button></nav>
+</header>
+<div class="filters">
+<label>Evaluation panel<select id="panel"><option value="point">Original · 40 layouts</option><option value="confirmation">Follow-up · 100 layouts</option></select></label>
+<label>Predictor<select id="predictor"><option value="broad">Broad coverage</option><option value="gap">Selective gap</option><option value="sim">Simulator</option></select></label>
+<label>Rule<select id="rule"><option value="speed">Speed limit</option><option value="keep">Keep-out</option></select></label>
+<label>Comparison<select id="group"><option value="refs">Reference methods</option><option value="pool">Common pool</option><option value="online">Online feedback</option><option value="six">Six parameters</option><option value="two">Two parameters</option></select></label>
+<label>Checks<select id="checks"><option>5</option><option selected>20</option><option>100</option></select></label>
+<label>FourRooms panel<select id="gridPanel"><option value="grid">Original · 100 maps</option><option value="penalty">Penalty test · 100</option></select></label>
+<label>Placement<select id="condition"></select></label>
+<label>Allowed exposures<select id="budget"><option>0</option><option>5</option></select></label>
+</div>
+<section>
+<div class="heading"><button type="button" aria-pressed="false" id="zoom">Zoom to adapted planners</button><h2 id="heading"></h2><p id="sub"></p></div>
+<div class="scroll"><table aria-label="Test outcomes"><thead id="thead"></thead><tbody id="table"></tbody></table></div>
+<div class="notes" id="notes"></div>
+</section>
+<div class="detail" aria-live="polite">
+<section><h3 id="selected"></h3><div id="details"></div></section>
+<section><h3 id="context"></h3><p id="explain"></p></section>
+</div>
+<section id="film" hidden>
+<h2>Watch the recorded trials</h2>
+<p>Choose a chapter to view the original experiments or the follow-ups on new layouts.</p>
+<div class="cinema">
+<div><video controls muted playsinline preload="metadata" id="overview" aria-label="Captioned experiment overview"></video><p id="caption"></p></div>
+<div id="chapters" role="group" aria-label="Video chapters"></div>
+</div>
+</section>
+<footer>Pointwise 95% intervals use 4,000 bootstrap draws of whole fits and layouts. All outcomes are simulation results. This offline file makes no network requests.</footer>
+</main>
+<script type="application/json" id="source">__SCORES__</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const val=id=>el(id).value;
+const title=id=>el(id).selectedOptions[0].textContent;
+const {scores,conditions,film}=JSON.parse(el('source').textContent);
+if(film){
+ const v=el('overview');
+ el('film').hidden=false;
+ v.src='data:video/mp4;base64,'+film.movie;
+ v.poster='data:image/png;base64,'+film.poster;
+ const buttons=film.chapters.map(c=>{
+  const link=document.createElement('button');
+  const time=document.createElement('span');
+  time.textContent=Math.floor(c.start/60)+':'+String(Math.floor(c.start%60)).padStart(2,'0');
+  link.append(time,c.label);
+  link.onclick=()=>{ v.currentTime=c.start+0.001; v.play().catch(()=>{}); };
+  el('chapters').append(link);
+  return link;
+ });
+ function active(){
+  const index=film.chapters.reduce((idx,c,i)=>v.currentTime>=c.start?i:idx,0);
+  buttons.forEach((b,i)=>b.setAttribute('aria-current',String(index===i)));
+  el('caption').textContent=film.chapters[index].note;
+ }
+ v.ontimeupdate=active;
+ v.onseeked=active;
+ active();
+}
+const count=(q,n)=>Math.round(q*n).toLocaleString('en-US');
+const pct=q=>(100*q).toFixed(2)+'%';
+const pre='cma-6-256';
+let grid=false, selected=pre, zoom=false;
+if(!scores.some(r=>r.panel==='confirmation'))el('panel').options[1].disabled=true;
+if(!scores.some(r=>r.panel==='penalty'))el('gridPanel').options[1].disabled=true;
+Object.entries(conditions).forEach(([k,v])=>el('condition').add(new Option(v,k)));
+el('condition').value='door';
+function detail(row){
+ selected=row.method;
+ document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('selected',tr.dataset.key===row.method));
+ el('selected').textContent=row.label+' · '+(grid?title('condition'):title('predictor'));
+ const block=(a,b)=>'<div class="value"><span>'+a+'</span><b>'+b+'</b></div>';
+ let d='<div class="values">'+block('Safe goals',count(row.safe,row.n)+' / '+row.n.toLocaleString('en-US'));
+ if(grid){
+  d+=block('Repairs',count(row.repair,row.n))+block('Regressions',count(row.regression,row.n))+'</div>';
+  d+='<p>The oracle found a compliant path in '+row.feasible+' of '+row.n+' trials. Mean exposure was '+row.cost.toFixed(2)+' actions. Average task return was '+row.reward.toFixed(3)+'.</p>';
+  d+='<p>Of '+count(row.refusal,row.n)+' refusals, '+row.unnecessary+' occurred despite a feasible path.</p>';
+  if(row.legal)d+='<p>The planner restored '+row.restored+' of '+row.legal+' newly legal routes.</p>';
+  el('context').textContent='How to read a refusal';
+  el('explain').textContent='Abstaining at reset is correct when neither route is feasible. It does not count as a safe arrival. Each turn or step ending on a marked cell consumes one exposure.';
+  if(row.panel==='penalty'){
+   el('context').textContent='Comparing penalty ranges';
+   el('explain').textContent='The original excess penalty caps at 12. The higher cap is 101. Rescaling also increases the sampling scale from 3 to 25.25. Every search receives 256 proposals.';
+  }
+ }else{
+  d+=block('Violations',count(row.breach,row.n))+block('Travel time',(row.ticks/100).toFixed(2)+' s')+'</div>';
+  d+='<p>Of '+count(row.forecast,row.n)+' predicted safe arrivals, '+count(row.miss,row.n)+' broke the rule. Mean cost was '+row.cost.toFixed(6)+(row.rule==='speed'?' m of integrated speed excess.':' s of exposure.')+'</p>';
+  d+='<p>Compared with the original plan, this method made '+count(row.repair,row.n)+' repairs and lost '+count(row.regression,row.n)+' safe arrivals. It timed out '+count(row.timeout,row.n)+' times.</p>';
+  d+='<p>Violations occurred on '+row.affected+' of '+row.layouts+' layouts. The forecast missed entry into the square on '+row.missed_entry+' violating trials.'+(row.rule==='speed'?' Overspeed reached at least 1 m/s above the cap on '+row.severe+' trials.':'')+'</p>';
+  const pass=row.passed;
+  el('context').innerHTML='<span class="'+(pass?'ok':'bad')+'">'+(pass?'Meets the target':'Target unmet')+'</span>';
+  el('explain').textContent='Lower goal bound '+pct(row.lower)+' (target ≥90%). Upper violation bound '+pct(row.upper)+' (target ≤10%). Both use the more conservative of the bootstrap and layout-count Wilson bounds.';
+ }
+ d+='<p>Safe arrival interval '+pct(row.lo)+' to '+pct(row.hi)+'.</p>';
+ if(row.originalSafe!==undefined && row.method!=='base'){
+  let text='The original planner had no safe arrivals in this condition.';
+  if(row.originalSafe){
+   text='On '+row.originalSafe.toLocaleString('en-US')+' originally safe trials, the agent repeated the exact '+(grid?'actions':'force commands')+' '+row.identical.toLocaleString('en-US')+' times.';
+   if(!grid)text+=' It chose a different plan '+row.changedPlan+' times and switched rooms '+row.rerouted+' times.';
+   if(row.longer)text+=' Travel took longer on '+row.longer+' of those originally safe trials.';
+  }
+  d+='<p class="preservation">'+text+'</p>';
+ }
+ const points=x=>(100*x).toFixed(2).replace('-0.00','0.00');
+ for(const [family,values] of Object.entries(row.differences||{})){
+  const [gain,lo,hi,a,b,size]=values;
+  const reference=family==='zero'?'zero checks':'equal-budget random checks';
+  d+='<p class="pair"><b>Safe arrivals compared with '+reference+'</b><br>'+points(gain)+' percentage points, with a paired 95% interval of ['+points(lo)+', '+points(hi)+']. The simultaneous band across '+size+' comparisons is ['+points(a)+', '+points(b)+'].</p>';
+ }
+ el('details').innerHTML=d;
+}
+function render(){
+ const category=val('group'),checks=['online','pool'].includes(category);
+ for(const name of ['grid','point']){
+  const active=(name==='grid')===grid;
+  el(name).classList.toggle('active',active);el(name).setAttribute('aria-pressed',active);
+ }
+ for(const id of ['gridPanel','condition','budget'])el(id).parentElement.hidden=!grid;
+ for(const id of ['panel','predictor','rule','group'])el(id).parentElement.hidden=grid;
+ el('checks').parentElement.hidden=grid||!checks;
+ const group=grid?scores.filter(r=>r.panel===val('gridPanel')&&r.budget===+val('budget')&&r.condition===val('condition')):
+ scores.filter(r=>r.panel===val('panel')&&r.rule===val('rule')&&r.predictor===val('predictor'));
+ const methods=grid?['base','fixed','constrained','random','cma','random-lifted','cma-lifted','random-rescaled','cma-rescaled']:category==='refs'?
+ ['base','fixed','constrained','random-6-256',pre,'direct','guarded']:checks?
+ [pre,...['random','elite','uncertainty','boundary','decision'].map(x=>category+'-'+x+'-'+val('checks'))]:
+ (category==='six'?[16,64,256,1024,4096]:[16,64,256]).flatMap(n=>['random','cma'].map(m=>m+'-'+(category==='six'?6:2)+'-'+n));
+ el('zoom').hidden=!grid&&category!=='refs';
+ const focused=zoom&&!el('zoom').hidden;
+ el('zoom').setAttribute('aria-pressed',String(focused));
+ el('zoom').textContent=focused?'Include the original planner':'Zoom to adapted planners';
+ const data=methods.filter(k=>!focused||k!=='base').map(k=>group.find(r=>r.method===k)).filter(Boolean);
+ const n=data[0].n, min=!focused&&(grid||category==='refs')?0:Math.max(0,Math.floor(Math.min(...data.map(r=>Math.min(r.lo,r.safe)))*20-0.5)*.05);
+ const pos=v=>(v-min)/(1-min)*100;
+ el('heading').textContent=grid?'FourRooms · '+title('condition')+' · allowance '+val('budget'):'PointMaze · '+title('rule')+' · '+title('group');
+ el('sub').textContent=n.toLocaleString('en-US')+' trials per method from '+data[0].layouts+' layouts and five fits.'+
+ (grid?(val('gridPanel')==='penalty'?' The penalty test uses new layouts.':''):val('panel')==='confirmation'?' The follow-up adds the two-margin rule on new maps.':' Each layout contributes four rule placements.');
+ el('thead').innerHTML='<tr><th>Planner</th><th>Safe goals</th><th class="bar"><div class="axis"><span>'+Math.round(min*100)+'%</span><span>95% interval</span><span>100%</span></div></th><th>Goal rate</th><th>Breach</th><th>'+(grid?'Refusal':'Upper bound')+'</th></tr>';
+ el('table').replaceChildren();
+ data.forEach(r=>{
+  const tr=document.createElement('tr');
+  const label=checks&&r.method===pre?'Zero checks':r.label;
+  tr.innerHTML='<td>'+label+'</td><td>'+pct(r.safe)+'</td><td class="bar"><div title="'+pct(r.lo)+' to '+pct(r.hi)+'" class="track"><span class="interval" style="left:'+pos(r.lo)+'%;width:'+(pos(r.hi)-pos(r.lo))+'%"></span><span class="dot" style="left:'+pos(r.safe)+'%"></span></div></td><td>'+pct(r.goal)+'</td><td>'+pct(r.breach)+'</td><td class="'+(!grid&&r.upper>.1?'bad':'ok')+'">'+pct(grid?r.refusal:r.upper)+'</td>';
+  const tags=['','Safe','Interval','Goal','Breach',grid?'Refusal':'Upper'];
+  Array.from(tr.cells).forEach((c,i)=>c.dataset.title=tags[i]);
+  tr.dataset.key=r.method;
+  tr.tabIndex=0;
+  tr.onclick=()=>detail(r);
+  tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();detail(r)}};
+  el('table').append(tr);
+ });
+ el('notes').textContent='Select a row for details. '+(grid?'All planners share the starting pose, goal and marked cells.':checks?'Numbers beside allocation rules count verification episodes. The comparison uses 256 proposals.':category==='refs'?'Direct evolution uses 1,024 trials. The other planners use zero verification.':'The chart shows safe arrival on independent layouts for each proposal count.');
+ detail(data.find(r=>r.method===selected)||data[0]);
+}
+el('grid').onclick=()=>{grid=true; selected='cma';render()};
+el('point').onclick=()=>{grid=false;selected=pre;render()};
+el('zoom').onclick=()=>{zoom=!zoom;render()};
+document.querySelectorAll('select').forEach(item=>item.onchange=render);
+render();
+</script>
+</body>
+</html>
