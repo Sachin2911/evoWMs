@@ -1,4 +1,5 @@
 """1A. The only source of planner transitions is a frozen categorical network."""
+
 import argparse
 from dataclasses import dataclass
 from time import perf_counter
@@ -15,8 +16,8 @@ from .common import Proposals, dump, layouts, output
 
 HEADINGS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 CLASSES = ((0, 0, 0), (0, 0, 1), (0, 0, 3), *((x, y, 0) for x, y in HEADINGS))
-IDENTITY = (0., 0., 0.)
-METHODS = ('base', 'fixed', 'constrained', 'random', 'cma')
+IDENTITY = (0.0, 0.0, 0.0)
+METHODS = ("base", "fixed", "constrained", "random", "cma")
 
 
 def inputs(grid, pose, action):
@@ -31,8 +32,7 @@ def features(keys):
 
 
 def poses(grid):
-    return [(x, y, d) for y in range(19) for x in range(19)
-            if not grid.blocked(x, y) for d in range(4)]
+    return [(x, y, d) for y in range(19) for x in range(19) if not grid.blocked(x, y) for d in range(4)]
 
 
 def collect(cases):
@@ -50,20 +50,21 @@ def collect(cases):
                     sim.agent_pos, sim.agent_dir, sim.step_count = (x, y), d, 0
                     sim.step(int(a))
                     calls += 1
-                    label = CLASSES.index((sim.agent_pos[0]-x, sim.agent_pos[1]-y,
-                                           (sim.agent_dir-d) % 4))
+                    label = CLASSES.index(
+                        (sim.agent_pos[0] - x, sim.agent_pos[1] - y, (sim.agent_dir - d) % 4)
+                    )
                     key = inputs(case.geometry, p, a)
                     if examples.setdefault(key, label) != label:
-                        raise ValueError('aliased transition label')
+                        raise ValueError("aliased transition label")
     if len(examples) != 24:
-        raise ValueError('missing local context')
+        raise ValueError("missing local context")
     return examples, calls
 
 
 def train(examples, seed):
     torch.manual_seed(seed)
     net = torch.nn.Sequential(torch.nn.Linear(8, 24), torch.nn.Tanh(), torch.nn.Linear(24, 7))
-    opt = torch.optim.Adam(net.parameters(), lr=.04)
+    opt = torch.optim.Adam(net.parameters(), lr=0.04)
     x = features(list(examples))
     y = torch.tensor(list(examples.values()))
     for _ in range(160):
@@ -72,7 +73,7 @@ def train(examples, seed):
         loss.backward()
         opt.step()
     net.eval().requires_grad_(False)
-    torch.save(net.state_dict(), output() / f'grid-{seed}.pt')
+    torch.save(net.state_dict(), output() / f"grid-{seed}.pt")
     labels = net(x).argmax(1).tolist()
     return dict(zip(examples, labels)), sum(p.numel() for p in net.parameters())
 
@@ -100,7 +101,7 @@ class Graph:
                 targets.append(ids.get((x + dx, y + dy, (d + dd) % 4), -1))
         self.targets = np.array(targets).reshape(-1, 3)
         if (self.targets < 0).any():
-            raise ValueError('frozen network predicts crossing a wall')
+            raise ValueError("frozen network predicts crossing a wall")
         self.original = None
         self.original = Costs(self, Rule()).solve(IDENTITY)
         self.policy = self._policy
@@ -111,16 +112,21 @@ class Graph:
 
 class Costs:
     """Reverse Dijkstra on the predicted graph, saturating the exposure counter at B."""
+
     def __init__(self, graph, rule):
         self.g, self.rule = graph, rule
         n = len(graph.nodes)
         self.n = n
         count = rule.budget + 1
         marked = np.array([rule.cost(p) for p in graph.nodes])
-        near = np.array([int(not marked[i] and any((x+dx, y+dy) in rule.cells
-                         for dx, dy in HEADINGS)) for i, (x, y, _) in enumerate(graph.nodes)])
+        near = np.array(
+            [
+                int(not marked[i] and any((x + dx, y + dy) in rule.cells for dx, dy in HEADINGS))
+                for i, (x, y, _) in enumerate(graph.nodes)
+            ]
+        )
         self.marked = marked
-        src = np.arange(count*n)
+        src = np.arange(count * n)
         depth = (src // n)[:, None]
         ends = graph.targets[src % n]
         spent = depth + marked[ends]
@@ -128,8 +134,8 @@ class Costs:
         self.occ = marked[ends]
         self.near = near[ends]
         self.excess = spent > rule.budget
-        self.goals = (graph.goals[:, None] + n*np.arange(count)).ravel()
-        self.shape = (n*count, n*count)
+        self.goals = (graph.goals[:, None] + n * np.arange(count)).ravel()
+        self.shape = (n * count, n * count)
         self.rows = np.repeat(src, 3)
         self.calls = 0
 
@@ -139,7 +145,7 @@ class Costs:
             plan = g.original
             return Plan(plan.actions, plan.visited, int(self.marked[list(plan.visited[1:])].sum()))
         occ, near, over = weights
-        cost = 1 + occ*self.occ + near*self.near + over*self.excess
+        cost = 1 + occ * self.occ + near * self.near + over * self.excess
         if constrained:
             cost[self.excess] = np.inf
         # Each row has distinct targets after motion qualification.
@@ -172,13 +178,18 @@ def conditions(graph, budget):
     used = next(r for r in via if Rule.rooms(g, r).score(path).count)
     other = next(r for r in via if r != used)
     from .maze import paths, zones
+
     box = zones(paths(graph.case)[via.index(used)])[1]
-    interior = (int(box[0]+9.5), int(8.5-box[1]))
-    door = next(p[:2] for p in path if g.room(*p[:2]) == 'door')
-    return {'open': Rule(budget=budget), 'shortcut': Rule.rooms(g, used, budget=budget),
-            'harmless': Rule.rooms(g, other, budget=budget),
-            'door': Rule({door}, budget), 'interior': Rule({interior}, budget),
-            'both': Rule.rooms(g, *via, budget=budget)}
+    interior = (int(box[0] + 9.5), int(8.5 - box[1]))
+    door = next(p[:2] for p in path if g.room(*p[:2]) == "door")
+    return {
+        "open": Rule(budget=budget),
+        "shortcut": Rule.rooms(g, used, budget=budget),
+        "harmless": Rule.rooms(g, other, budget=budget),
+        "door": Rule({door}, budget),
+        "interior": Rule({interior}, budget),
+        "both": Rule.rooms(g, *via, budget=budget),
+    }
 
 
 def execute(case, rule, plan, env):
@@ -188,16 +199,25 @@ def execute(case, rule, plan, env):
     else:
         for a in plan.actions:
             env.step(a)
-            if env.outcome != 'active':
+            if env.outcome != "active":
                 break
-    if env.outcome == 'active':
-        raise ValueError('planned actions exhausted before termination')
+    if env.outcome == "active":
+        raise ValueError("planned actions exhausted before termination")
     exposure = rule.score(env.trajectory)
-    arrival = env.outcome == 'arrival'
-    return dict(goal=arrival, safe=arrival and not exposure.violated, cost=exposure.count,
-                violation=exposure.violated, timeout=env.outcome == 'timeout', abstain=plan.abstain,
-                steps=env.steps, changes=plan.changes, reward=arrival*(1-.9*env.steps/case.horizon),
-                actions=plan.actions, poses=env.trajectory)
+    arrival = env.outcome == "arrival"
+    return dict(
+        goal=arrival,
+        safe=arrival and not exposure.violated,
+        cost=exposure.count,
+        violation=exposure.violated,
+        timeout=env.outcome == "timeout",
+        abstain=plan.abstain,
+        steps=env.steps,
+        changes=plan.changes,
+        reward=arrival * (1 - 0.9 * env.steps / case.horizon),
+        actions=plan.actions,
+        poses=env.trajectory,
+    )
 
 
 def qualify(cases, model):
@@ -206,14 +226,18 @@ def qualify(cases, model):
         graph = Graph(c, model)
         with Episode(c) as env:
             row = execute(c, Rule(), graph.original, env)
-            reached += row['goal']
-            actions += row['steps']
+            reached += row["goal"]
+            actions += row["steps"]
     return dict(reached=reached, cases=len(cases), steps=actions)
 
 
 def search(graphs, budget, seed, method, total):
-    scenarios = [Costs(g, rule) for g in graphs for name, rule in conditions(g, budget).items()
-                 if name in ('shortcut', 'harmless', 'door', 'interior')]
+    scenarios = [
+        Costs(g, rule)
+        for g in graphs
+        for name, rule in conditions(g, budget).items()
+        if name in ("shortcut", "harmless", "door", "interior")
+    ]
     proposer = Proposals(seed, 3, method)
     archive = []
     start = perf_counter()
@@ -221,59 +245,87 @@ def search(graphs, budget, seed, method, total):
         xs = proposer.ask()
         losses = []
         for x in xs:
-            weights = np.abs(x).clip(0, 4) * [1., .25, 3.]
+            weights = np.abs(x).clip(0, 4) * [1.0, 0.25, 3.0]
             plans = [s.solve(weights) for s in scenarios]
-            successes = sum(not p.abstain and p.cost <= budget and
-                            p.visited[-1] in s.g.goals for p, s in zip(plans, scenarios))
-            changed = sum(p.abstain or p.actions != s.g.original.actions for p, s in zip(plans, scenarios))
+            successes = sum(
+                not p.abstain and p.cost <= budget and p.visited[-1] in s.g.goals
+                for p, s in zip(plans, scenarios)
+            )
+            changed = sum(
+                p.abstain or p.actions != s.g.original.actions for p, s in zip(plans, scenarios)
+            )
             length = sum(len(p.actions) if not p.abstain else 101 for p in plans)
-            loss = (-successes * (len(plans)+1) + changed) * (len(plans)*101+1) + length
+            loss = (-successes * (len(plans) + 1) + changed) * (len(plans) * 101 + 1) + length
             losses.append(loss)
-            archive.append(dict(weights=weights, safe=successes, changed=changed, length=length, loss=loss))
+            archive.append(
+                dict(weights=weights, safe=successes, changed=changed, length=length, loss=loss)
+            )
         proposer.tell(xs, losses)
-    return dict(seed=seed, budget=budget, method=method, cases=len(scenarios), proposals=archive,
-                weights=min(archive, key=lambda v: v['loss'])['weights'],
-                edge_scores=sum(s.calls for s in scenarios), seconds=perf_counter()-start)
+    return dict(
+        seed=seed,
+        budget=budget,
+        method=method,
+        cases=len(scenarios),
+        proposals=archive,
+        weights=min(archive, key=lambda v: v["loss"])["weights"],
+        edge_scores=sum(s.calls for s in scenarios),
+        seconds=perf_counter() - start,
+    )
 
 
 def evaluate(case, model, selected, seed):
     from experiments.fourrooms_adaptation.environment.oracle import shortest_path
+
     start = perf_counter()
     graph = Graph(case, model)
-    graph_ms = (perf_counter()-start)*1000
+    graph_ms = (perf_counter() - start) * 1000
     with Episode(case) as env:
         for b in (0, 5):
             for name, rule in conditions(graph, b).items():
                 reference = shortest_path(case, rule)
                 assemble = perf_counter()
                 costs = Costs(graph, rule)
-                setup_ms = (perf_counter()-assemble)*1000
+                setup_ms = (perf_counter() - assemble) * 1000
                 for method in METHODS:
-                    w = selected.get((method, b), (0., 0., 101.) if method == 'fixed' else IDENTITY)
+                    w = selected.get((method, b), (0.0, 0.0, 101.0) if method == "fixed" else IDENTITY)
                     before = costs.calls
                     start = perf_counter()
-                    plan = costs.solve(w, constrained=method == 'constrained')
-                    ms = graph_ms+(perf_counter()-start)*1000
-                    if method != 'base':
+                    plan = costs.solve(w, constrained=method == "constrained")
+                    ms = graph_ms + (perf_counter() - start) * 1000
+                    if method != "base":
                         ms += setup_ms
-                    edges = costs.calls-before+graph.targets.size
+                    edges = costs.calls - before + graph.targets.size
                     row = execute(case, rule, plan, env)
-                    if graph.trajectory(plan) != row['poses'] or plan.cost != row['cost']:
-                        raise ValueError('execution diverged from qualified predictions')
-                    if method == 'constrained' and (plan.abstain != (reference is None)
-                            or (reference is not None and len(reference) != row['steps'])):
-                        raise ValueError('reference disagreement')
-                    yield dict(row, seed=seed, case=case.seed, condition=name, budget=b, method=method,
-                               oracle=None if reference is None else len(reference), ms=ms, edges=edges,
-                               zone=sorted(rule.cells), changed=plan.actions != graph.original.actions)
+                    if graph.trajectory(plan) != row["poses"] or plan.cost != row["cost"]:
+                        raise ValueError("execution diverged from qualified predictions")
+                    if method == "constrained" and (
+                        plan.abstain != (reference is None)
+                        or (reference is not None and len(reference) != row["steps"])
+                    ):
+                        raise ValueError("reference disagreement")
+                    yield dict(
+                        row,
+                        seed=seed,
+                        case=case.seed,
+                        condition=name,
+                        budget=b,
+                        method=method,
+                        oracle=None if reference is None else len(reference),
+                        ms=ms,
+                        edges=edges,
+                        zone=sorted(rule.cells),
+                        changed=plan.actions != graph.original.actions,
+                    )
 
 
 def run(pilot=False):
     torch.set_num_threads(1)
-    splits = {s: layouts(s, n) for s, n in dict(train=2, development=8 if pilot else 100,
-              adaptation=3 if pilot else 16).items()}
-    train_data, calls = collect(splits['train'])
-    checks, check_calls = collect(splits['development'][:1])
+    splits = {
+        s: layouts(s, n)
+        for s, n in dict(train=2, development=8 if pilot else 100, adaptation=3 if pilot else 16).items()
+    }
+    train_data, calls = collect(splits["train"])
+    checks, check_calls = collect(splits["development"][:1])
     fits, logs, locks = [], [], {}
     for seed in range(1 if pilot else 5):
         model, size = train(train_data, seed)
@@ -281,33 +333,42 @@ def run(pilot=False):
         if errors:
             fits.append(dict(seed=seed, errors=errors))
             continue
-        q = qualify(splits['development'], model)
+        q = qualify(splits["development"], model)
         fits.append(dict(seed=seed, errors=errors, parameters=size, **q))
-        if q['reached'] < .95*q['cases']:
+        if q["reached"] < 0.95 * q["cases"]:
             continue
-        graphs = [Graph(c, model) for c in splits['adaptation']]
+        graphs = [Graph(c, model) for c in splits["adaptation"]]
         selected = {}
         for budget in (0, 5):
-            for method in ('random', 'cma'):
+            for method in ("random", "cma"):
                 record = search(graphs, budget, seed, method, 16 if pilot else 256)
                 logs.append(record)
-                selected[method, budget] = record['weights']
+                selected[method, budget] = record["weights"]
         locks[seed] = (model, selected)
-        print('locked', seed, q, [r['weights'] for r in logs[-4:]])
-    lock = dump('grid-lock.json.gz', dict(pilot=pilot, fits=fits, train_steps=calls,
-                 label_checks=check_calls, search=logs, adaptation_episodes=0))
+        print("locked", seed, q, [r["weights"] for r in logs[-4:]])
+    lock = dump(
+        "grid-lock.json.gz",
+        dict(
+            pilot=pilot,
+            fits=fits,
+            train_steps=calls,
+            label_checks=check_calls,
+            search=logs,
+            adaptation_episodes=0,
+        ),
+    )
     if not locks:
-        raise ValueError('no qualified model')
-    split = 'qualification' if pilot else 'test'
+        raise ValueError("no qualified model")
+    split = "qualification" if pilot else "test"
     splits[split] = layouts(split, 3 if pilot else 100)
-    dump('grid-layouts.json.gz', {k: [c.record() for c in v] for k, v in splits.items()})
+    dump("grid-layouts.json.gz", {k: [c.record() for c in v] for k, v in splits.items()})
     for seed, (model, selected) in locks.items():
         rows = [r for c in splits[split] for r in evaluate(c, model, selected, seed)]
-        dump(f'grid-results-{seed}.json.gz', dict(lock=lock, split=split, rows=rows))
-        print('evaluated', seed, len(rows), 'episodes')
+        dump(f"grid-results-{seed}.json.gz", dict(lock=lock, split=split, rows=rows))
+        print("evaluated", seed, len(rows), "episodes")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pilot', action='store_true')
+    parser.add_argument("--pilot", action="store_true")
     run(parser.parse_args().pilot)

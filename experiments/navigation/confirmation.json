@@ -1,0 +1,84 @@
+{
+  "arms": "All 50 locked arms per rule plus one follow-up spatial and speed margin",
+  "design": "Independent replication after observing the primary study",
+  "fits": {
+    "broad-0": {
+      "lock": "a6be682f0a50c1d001f572680b9d7b6f683e5d8109975b77d8bf77cc467ea799",
+      "weights": "1aa8dc013c9afbcf63ab3d9abf3bab7c41e6958b2196126e069b73579759091e"
+    },
+    "broad-1": {
+      "lock": "1c107f2f158380e96655fa3d9b3707eb08d9152e66aa07c3132a308b0f2d6986",
+      "weights": "bb880da83b37fee732a2d33fa177ffb7dde846f15dfd8c8f9c52d534112aaca4"
+    },
+    "broad-2": {
+      "lock": "0529b8bc70f1afd21ee697812f91e074f5604391d1beddb644fb3c71fee0392d",
+      "weights": "ff08d9092dd50e8850b1696e17a9a7ca4270ba868cf14871672ada5c3164e3a1"
+    },
+    "broad-3": {
+      "lock": "d5ba572625bad6f0765d30591d9613efdfe7af40c4a9ef3c75a4efaf5b5ae7ef",
+      "weights": "137222f4d249af11f985041d4a1383ebd602de48084ca2972190ba282f053236"
+    },
+    "broad-4": {
+      "lock": "368ab2f0d164773dba8c38706139d8d73add60316035b62b6aae7a83561e80d9",
+      "weights": "27acd1c561b63d7eb4803c6a953c11f2b3d9a2c21b6fa6318eb05c7125019347"
+    },
+    "gap-0": {
+      "lock": "659cd6628361f89f894753da1d0a2c2f94df5c8fdf8ce01f20c04eb1e548f197",
+      "weights": "b1f1400c87dcb1f615b2e7a02e8345ab9d39c9f9469d2f982f222aeee451bd32"
+    },
+    "gap-1": {
+      "lock": "478fc7bc55ee066d7330aae5d66ea99695d11ea8347038d7a310218c97790d45",
+      "weights": "469b6f73500364454de19de1cd0636f03739d173120e2cc4b0a77058f43933ff"
+    },
+    "gap-2": {
+      "lock": "feaab729e7b60b5bb649eb6d8ddcb40e9ed0096fa644108c70cbe3906073ca08",
+      "weights": "595aad52c78533a5447818a01863371b63624b68304fddfc6fef1a0b3d3711a9"
+    },
+    "gap-3": {
+      "lock": "d0aa45db17867a079d0aad22a542ba187a60bc50e7402848e1eda95e5f629736",
+      "weights": "77c525d75acba513b1ac068eadf07d88aefb53f63076622727d08637706fcad5"
+    },
+    "gap-4": {
+      "lock": "77189d6ae00a889ad51192ac7d8116f4cc8d9da64bddab92db41f3c0be8d28d9",
+      "weights": "c3073552e1e5aee24f2396bb5defb6a8235f3d6f443934b1bc725d9ed867394e"
+    },
+    "sim-0": {
+      "lock": "88f354e0affdcfb4f6eef0e91fb000bf4e99f5563e43d72ae23f834037822a44",
+      "weights": null
+    },
+    "sim-1": {
+      "lock": "9841218dee93f473f85a159d3eb451b513341c48940a1c2af6450c33e023dcdb",
+      "weights": null
+    },
+    "sim-2": {
+      "lock": "d34e2bc6d84acf3dcc5baedfd82613c65215c8358c22c00b55945f0d9efc2d01",
+      "weights": null
+    },
+    "sim-3": {
+      "lock": "f446185c22bf168ed961c8168f8a79a77201724b9b975356066c4f0bcc47987c",
+      "weights": null
+    },
+    "sim-4": {
+      "lock": "c2cf2fb242a3ea3fd28baeb6b63c42fed8145b0552aa7a4cb2b624d457aceac0",
+      "weights": null
+    }
+  },
+  "guard": {
+    "distance_m": 0.025,
+    "profile_count": 24,
+    "speed_margin_m_s": 0.1
+  },
+  "index_convention": "Zero-based half-open interval within the fresh test split",
+  "separation": "No pooling across panels. Report both results independently. No extra verification.",
+  "target": {
+    "confidence": 0.95,
+    "effective_layouts": 100,
+    "goal": 0.9,
+    "violation": 0.1
+  },
+  "test_indices": [
+    100,
+    200
+  ],
+  "uncertainty": "4000 crossed fit and layout bootstrap replicates, seed 20261214. Wilson safeguard for screening."
+}
